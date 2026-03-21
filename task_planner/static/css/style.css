@@ -1,0 +1,264 @@
+/* TaskPlanner — Custom Styles */
+
+/* ===========================
+   Kanban Board Layout
+   =========================== */
+
+.kanban-board {
+    min-height: calc(100vh - 180px);
+    align-items: flex-start;
+}
+
+.kanban-column {
+    min-height: 200px;
+}
+
+.kanban-cards {
+    min-height: 150px;
+    max-height: calc(100vh - 240px);
+    overflow-y: auto;
+    border-radius: 0 0 6px 6px;
+    scrollbar-width: thin;
+    scrollbar-color: #495057 #212529;
+}
+
+.kanban-cards::-webkit-scrollbar {
+    width: 6px;
+}
+
+.kanban-cards::-webkit-scrollbar-track {
+    background: #212529;
+}
+
+.kanban-cards::-webkit-scrollbar-thumb {
+    background-color: #495057;
+    border-radius: 3px;
+}
+
+.column-header {
+    position: sticky;
+    top: 0;
+    z-index: 10;
+}
+
+/* ===========================
+   Task Cards
+   =========================== */
+
+.task-card {
+    border-left: 4px solid transparent;
+    cursor: grab;
+    transition: box-shadow 0.15s ease, transform 0.1s ease;
+    background-color: #1e2125;
+    border-color: transparent;
+    position: relative;
+}
+
+.task-card:hover {
+    box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+    transform: translateY(-1px);
+}
+
+.task-card:active {
+    cursor: grabbing;
+}
+
+/* Priority border colors */
+.task-card.priority-danger {
+    border-left-color: #dc3545 !important;
+}
+
+.task-card.priority-warning {
+    border-left-color: #ffc107 !important;
+}
+
+.task-card.priority-success {
+    border-left-color: #198754 !important;
+}
+
+.task-card.priority-secondary {
+    border-left-color: #6c757d !important;
+}
+
+/* SortableJS states */
+.task-ghost {
+    opacity: 0.4;
+    background: #0d6efd20 !important;
+    border: 2px dashed #0d6efd !important;
+}
+
+.task-chosen {
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+.task-drag {
+    transform: rotate(2deg);
+    box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+}
+
+/* ===========================
+   Three-dot menu button
+   =========================== */
+
+.task-menu-btn {
+    opacity: 0;
+    transition: opacity 0.15s ease;
+    line-height: 1;
+    font-size: 1rem;
+}
+
+.task-card:hover .task-menu-btn {
+    opacity: 1;
+}
+
+.task-menu-dropdown {
+    position: absolute;
+    top: 6px;
+    right: 6px;
+}
+
+/* ===========================
+   Task title
+   =========================== */
+
+.task-title {
+    font-size: 0.875rem;
+    line-height: 1.4;
+    word-break: break-word;
+    padding-right: 20px;
+}
+
+/* ===========================
+   Navbar tweaks
+   =========================== */
+
+.navbar-brand {
+    font-size: 1.1rem;
+    letter-spacing: 0.03em;
+}
+
+/* ===========================
+   Schedule table
+   =========================== */
+
+.schedule-table {
+    font-size: 0.8rem;
+}
+
+.schedule-cell {
+    min-width: 100px;
+}
+
+.time-col {
+    white-space: nowrap;
+    font-size: 0.75rem;
+}
+
+/* ===========================
+   Offcanvas goals panel
+   =========================== */
+
+#goalsOffcanvas {
+    background-color: #1a1d20;
+    border-left: 1px solid #343a40;
+}
+
+/* ===========================
+   Progress bar animation
+   =========================== */
+
+.progress-bar {
+    transition: width 0.6s ease;
+}
+
+/* ===========================
+   Forms
+   =========================== */
+
+.form-control:focus,
+.form-select:focus {
+    border-color: #0d6efd;
+    box-shadow: 0 0 0 0.2rem rgba(13, 110, 253, 0.25);
+}
+
+/* ===========================
+   Toast notifications
+   =========================== */
+
+#recommendToast {
+    min-width: 300px;
+}
+
+/* ===========================
+   Statistics page
+   =========================== */
+
+.display-4 {
+    font-size: 2.5rem;
+}
+
+/* ===========================
+   Login page
+   =========================== */
+
+body.login-page {
+    background: linear-gradient(135deg, #0d1117 0%, #161b22 100%);
+}
+
+/* ===========================
+   Responsive adjustments
+   =========================== */
+
+@media (max-width: 768px) {
+    .kanban-board {
+        flex-direction: column;
+        align-items: stretch;
+    }
+
+    .kanban-column {
+        width: 100% !important;
+        flex-shrink: 1 !important;
+    }
+
+    .kanban-cards {
+        max-height: 400px;
+    }
+}
+
+/* ===========================
+   Badge tweaks
+   =========================== */
+
+.badge {
+    font-weight: 500;
+}
+
+/* ===========================
+   Card hover states
+   =========================== */
+
+.card {
+    transition: border-color 0.15s ease;
+}
+
+/* ===========================
+   Scrollbar for main content
+   =========================== */
+
+::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+}
+
+::-webkit-scrollbar-track {
+    background: #212529;
+}
+
+::-webkit-scrollbar-thumb {
+    background-color: #495057;
+    border-radius: 4px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+    background-color: #6c757d;
+}

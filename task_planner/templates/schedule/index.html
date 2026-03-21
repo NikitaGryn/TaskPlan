@@ -1,0 +1,143 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Расписание — TaskPlanner{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0"><i class="bi bi-calendar-week-fill me-2 text-info"></i>Недельное расписание</h4>
+    <a href="/schedule/settings/" class="btn btn-outline-secondary btn-sm">
+        <i class="bi bi-gear me-1"></i>Управление слотами
+    </a>
+</div>
+
+{% if not time_slots %}
+<div class="alert alert-warning">
+    <i class="bi bi-exclamation-triangle me-2"></i>
+    У вас нет настроенных временных слотов.
+    <a href="/schedule/settings/" class="alert-link">Добавьте слоты</a> для автоматического планирования задач.
+</div>
+{% endif %}
+
+<!-- Week navigation -->
+<div class="card mb-3">
+    <div class="card-body p-2">
+        <div class="d-flex align-items-center gap-3">
+            <span class="text-muted small">Текущая неделя:</span>
+            {% for day in week_days %}
+            <span class="badge {% if day == today %}bg-primary{% else %}bg-secondary bg-opacity-50{% endif %}">
+                {{ day|date:"D d.m" }}
+            </span>
+            {% endfor %}
+        </div>
+    </div>
+</div>
+
+<!-- Schedule grid -->
+<div class="card">
+    <div class="card-body p-0">
+        <div class="table-responsive">
+            <table class="table table-bordered table-dark table-sm mb-0 schedule-table">
+                <thead>
+                    <tr>
+                        <th class="time-col text-center text-muted" style="width: 60px;">Час</th>
+                        {% for day in week_days %}
+                        <th class="text-center {% if day == today %}bg-primary bg-opacity-25{% endif %}">
+                            <div>{{ day|date:"D" }}</div>
+                            <div class="small text-muted">{{ day|date:"d.m" }}</div>
+                        </th>
+                        {% endfor %}
+                    </tr>
+                </thead>
+                <tbody>
+                    {% for hour in hours %}
+                    <tr style="height: 50px;">
+                        <td class="text-center text-muted small align-middle">{{ hour }}:00</td>
+                        {% for day in week_days %}
+                        <td class="schedule-cell position-relative p-0 {% if day == today %}bg-primary bg-opacity-10{% endif %}">
+                            <!-- Time slots background -->
+                            {% for slot in time_slots %}
+                                {% if slot.day_of_week == forloop.parentloop.counter0 %}
+                                    {% comment %}Mark available time{% endcomment %}
+                                {% endif %}
+                            {% endfor %}
+                            <!-- Tasks in this cell -->
+                            {% with day_tasks=tasks_by_day|default:'' %}
+                            {% endwith %}
+                        </td>
+                        {% endfor %}
+                    </tr>
+                    {% endfor %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</div>
+
+<!-- Planned tasks list -->
+<div class="row mt-4">
+    <div class="col-md-8">
+        <div class="card">
+            <div class="card-header">
+                <h6 class="mb-0"><i class="bi bi-list-task me-2"></i>Запланированные задачи</h6>
+            </div>
+            <div class="card-body p-0">
+                {% for day_idx, day_tasks in tasks_by_day.items %}
+                    {% if day_tasks %}
+                    <div class="p-2 border-bottom border-secondary">
+                        <div class="text-muted small mb-1">{{ week_days|slice:day_idx|last|date:"l, d.m" }}</div>
+                        {% for task in day_tasks %}
+                        <div class="d-flex align-items-center gap-2 mb-1">
+                            <span class="badge bg-{{ task.priority_color }}">{{ task.get_priority_display }}</span>
+                            <span>{{ task.title }}</span>
+                            {% if task.scheduled_start %}
+                            <span class="text-muted small ms-auto">
+                                {{ task.scheduled_start|date:"H:i" }} — {{ task.scheduled_end|date:"H:i" }}
+                            </span>
+                            {% endif %}
+                            {% if task.is_overdue_risk %}
+                            <span class="text-danger small"><i class="bi bi-exclamation-triangle-fill"></i></span>
+                            {% endif %}
+                        </div>
+                        {% endfor %}
+                    </div>
+                    {% endif %}
+                {% endfor %}
+                {% if not planned_tasks %}
+                <div class="text-center text-muted py-4">
+                    <i class="bi bi-calendar-x fs-3"></i>
+                    <p class="mt-2 mb-0">Нет запланированных задач</p>
+                    <small>Переведите задачи в статус "Запланированная" для автоматического планирования</small>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+    <div class="col-md-4">
+        <div class="card">
+            <div class="card-header">
+                <h6 class="mb-0"><i class="bi bi-clock me-2"></i>Доступные слоты</h6>
+            </div>
+            <div class="card-body p-0">
+                {% if time_slots %}
+                {% for slot in time_slots %}
+                <div class="d-flex justify-content-between align-items-center p-2 border-bottom border-secondary">
+                    <span class="small">{{ slot.get_day_of_week_display }}</span>
+                    <span class="badge bg-secondary">{{ slot.start_time|time:"H:i" }} — {{ slot.end_time|time:"H:i" }}</span>
+                </div>
+                {% endfor %}
+                {% else %}
+                <div class="text-center text-muted py-3">
+                    <small>Слоты не настроены</small>
+                </div>
+                {% endif %}
+                <div class="p-2">
+                    <a href="/schedule/settings/" class="btn btn-outline-primary btn-sm w-100">
+                        <i class="bi bi-plus me-1"></i>Добавить слот
+                    </a>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

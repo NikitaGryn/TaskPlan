@@ -1,0 +1,171 @@
+{% extends 'base.html' %}
+
+{% block title %}Статистика — TaskPlanner{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0"><i class="bi bi-bar-chart-fill me-2 text-success"></i>Статистика</h4>
+    <div class="btn-group btn-group-sm" role="group">
+        <a href="?period=week" class="btn {% if period == 'week' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Неделя</a>
+        <a href="?period=month" class="btn {% if period == 'month' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Месяц</a>
+        <a href="?period=all" class="btn {% if period == 'all' %}btn-primary{% else %}btn-outline-secondary{% endif %}">Всё время</a>
+    </div>
+</div>
+
+<p class="text-muted small mb-3">Данные {{ period_label }}</p>
+
+<!-- Summary cards -->
+<div class="row g-3 mb-4">
+    <div class="col-md-3">
+        <div class="card text-center border-success">
+            <div class="card-body">
+                <div class="display-4 fw-bold text-success">{{ completed_count }}</div>
+                <div class="text-muted">Выполнено задач</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center border-danger">
+            <div class="card-body">
+                <div class="display-4 fw-bold text-danger">{{ overdue_count }}</div>
+                <div class="text-muted">Просрочено задач</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center border-info">
+            <div class="card-body">
+                <div class="display-4 fw-bold text-info">{{ total_hours }}</div>
+                <div class="text-muted">Часов потрачено</div>
+            </div>
+        </div>
+    </div>
+    <div class="col-md-3">
+        <div class="card text-center border-warning">
+            <div class="card-body">
+                <div class="display-4 fw-bold text-warning">
+                    {% if avg_correction_factor %}{{ avg_correction_factor }}x{% else %}—{% endif %}
+                </div>
+                <div class="text-muted">Коэф. точности оценки</div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<div class="row g-4">
+    <!-- Category breakdown -->
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-header">
+                <h6 class="mb-0"><i class="bi bi-tags me-2"></i>По категориям</h6>
+            </div>
+            <div class="card-body">
+                {% for cat in category_stats %}
+                {% if cat.total > 0 %}
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="small">{{ cat.label }}</span>
+                        <span class="small text-muted">{{ cat.done }}/{{ cat.total }}</span>
+                    </div>
+                    <div class="progress" style="height: 10px;">
+                        <div class="progress-bar bg-success" style="width: {{ cat.percent }}%" title="{{ cat.percent }}%"></div>
+                    </div>
+                </div>
+                {% endif %}
+                {% empty %}
+                <div class="text-center text-muted py-3">Нет данных</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Priority breakdown -->
+    <div class="col-md-6">
+        <div class="card h-100">
+            <div class="card-header">
+                <h6 class="mb-0"><i class="bi bi-flag me-2"></i>По приоритетам</h6>
+            </div>
+            <div class="card-body">
+                {% for pri in priority_stats %}
+                {% if pri.total > 0 %}
+                <div class="mb-3">
+                    <div class="d-flex justify-content-between mb-1">
+                        <span class="small">{{ pri.label }}</span>
+                        <span class="small text-muted">{{ pri.done }}/{{ pri.total }}</span>
+                    </div>
+                    <div class="progress" style="height: 10px;">
+                        <div class="progress-bar
+                            {% if pri.key == 'high' %}bg-danger{% elif pri.key == 'medium' %}bg-warning{% else %}bg-success{% endif %}"
+                            style="width: {{ pri.percent }}%" title="{{ pri.percent }}%">
+                        </div>
+                    </div>
+                </div>
+                {% endif %}
+                {% empty %}
+                <div class="text-center text-muted py-3">Нет данных</div>
+                {% endfor %}
+            </div>
+        </div>
+    </div>
+
+    <!-- Recent completed tasks -->
+    <div class="col-12">
+        <div class="card">
+            <div class="card-header">
+                <h6 class="mb-0"><i class="bi bi-check-circle me-2"></i>Недавно выполненные задачи</h6>
+            </div>
+            <div class="card-body p-0">
+                {% if recent_tasks %}
+                <div class="table-responsive">
+                    <table class="table table-dark table-hover table-sm mb-0">
+                        <thead>
+                            <tr>
+                                <th>Задача</th>
+                                <th>Категория</th>
+                                <th>Приоритет</th>
+                                <th>Оценка</th>
+                                <th>Факт</th>
+                                <th>Точность</th>
+                                <th>Выполнена</th>
+                            </tr>
+                        </thead>
+                        <tbody>
+                            {% for task in recent_tasks %}
+                            <tr>
+                                <td>{{ task.title }}</td>
+                                <td>
+                                    <span class="badge bg-secondary">{{ task.get_category_display }}</span>
+                                </td>
+                                <td>
+                                    <span class="badge bg-{{ task.priority_color }}">{{ task.get_priority_display }}</span>
+                                </td>
+                                <td>
+                                    {% if task.estimated_duration %}{{ task.estimated_duration }}м{% else %}—{% endif %}
+                                </td>
+                                <td>
+                                    {% if task.actual_duration %}{{ task.actual_duration }}м{% else %}—{% endif %}
+                                </td>
+                                <td>
+                                    {% if task.estimated_duration and task.actual_duration %}
+                                    {% widthratio task.actual_duration task.estimated_duration 100 %}%
+                                    {% else %}—{% endif %}
+                                </td>
+                                <td class="text-muted small">
+                                    {% if task.completed_at %}{{ task.completed_at|date:"d.m.Y H:i" }}{% else %}—{% endif %}
+                                </td>
+                            </tr>
+                            {% endfor %}
+                        </tbody>
+                    </table>
+                </div>
+                {% else %}
+                <div class="text-center text-muted py-4">
+                    <i class="bi bi-inbox fs-3"></i>
+                    <p class="mt-2 mb-0">Нет выполненных задач за этот период</p>
+                </div>
+                {% endif %}
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}

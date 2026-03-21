@@ -1,0 +1,266 @@
+{% extends 'base.html' %}
+{% load static %}
+
+{% block title %}Доска задач — TaskPlanner{% endblock %}
+
+{% block content %}
+<div class="d-flex justify-content-between align-items-center mb-3">
+    <h4 class="mb-0"><i class="bi bi-grid-3x3-gap-fill me-2 text-primary"></i>Доска задач</h4>
+    <button class="btn btn-primary btn-sm" onclick="openCreateModal('new')">
+        <i class="bi bi-plus-lg me-1"></i>Новая задача
+    </button>
+</div>
+
+<div class="kanban-board d-flex gap-3 overflow-auto pb-3">
+    <!-- Новые -->
+    <div class="kanban-column flex-shrink-0" style="width: 280px;">
+        <div class="column-header bg-secondary bg-opacity-25 rounded-top p-2 d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">
+                <i class="bi bi-circle me-1"></i>Новые
+            </span>
+            <div class="d-flex align-items-center gap-1">
+                <span class="badge bg-secondary" id="count-new">{{ columns.new|length }}</span>
+                <button class="btn btn-sm btn-link text-muted p-0 ms-1" onclick="openCreateModal('new')" title="Добавить задачу">
+                    <i class="bi bi-plus-lg"></i>
+                </button>
+            </div>
+        </div>
+        <div class="kanban-cards bg-dark bg-opacity-50 rounded-bottom p-2"
+             id="column-new" data-status="new">
+            {% for task in columns.new %}
+                {% include 'board/_task_card.html' with task=task %}
+            {% endfor %}
+            {% if not columns.new %}
+            <div class="text-muted text-center small py-3 empty-placeholder">
+                <i class="bi bi-inbox"></i><br>Нет задач
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Запланированные -->
+    <div class="kanban-column flex-shrink-0" style="width: 280px;">
+        <div class="column-header bg-info bg-opacity-25 rounded-top p-2 d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">
+                <i class="bi bi-calendar-check me-1"></i>Запланированные
+            </span>
+            <div class="d-flex align-items-center gap-1">
+                <span class="badge bg-info text-dark" id="count-planned">{{ columns.planned|length }}</span>
+                <button class="btn btn-sm btn-link text-muted p-0 ms-1" onclick="openCreateModal('planned')" title="Добавить задачу">
+                    <i class="bi bi-plus-lg"></i>
+                </button>
+            </div>
+        </div>
+        <div class="kanban-cards bg-dark bg-opacity-50 rounded-bottom p-2"
+             id="column-planned" data-status="planned">
+            {% for task in columns.planned %}
+                {% include 'board/_task_card.html' with task=task %}
+            {% endfor %}
+            {% if not columns.planned %}
+            <div class="text-muted text-center small py-3 empty-placeholder">
+                <i class="bi bi-inbox"></i><br>Нет задач
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- В работе -->
+    <div class="kanban-column flex-shrink-0" style="width: 280px;">
+        <div class="column-header bg-warning bg-opacity-25 rounded-top p-2 d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">
+                <i class="bi bi-play-circle me-1"></i>В работе
+            </span>
+            <div class="d-flex align-items-center gap-1">
+                <span class="badge bg-warning text-dark" id="count-in_progress">{{ columns.in_progress|length }}</span>
+                <button class="btn btn-sm btn-link text-muted p-0 ms-1" onclick="openCreateModal('in_progress')" title="Добавить задачу">
+                    <i class="bi bi-plus-lg"></i>
+                </button>
+            </div>
+        </div>
+        <div class="kanban-cards bg-dark bg-opacity-50 rounded-bottom p-2"
+             id="column-in_progress" data-status="in_progress">
+            {% for task in columns.in_progress %}
+                {% include 'board/_task_card.html' with task=task %}
+            {% endfor %}
+            {% if not columns.in_progress %}
+            <div class="text-muted text-center small py-3 empty-placeholder">
+                <i class="bi bi-inbox"></i><br>Нет задач
+            </div>
+            {% endif %}
+        </div>
+    </div>
+
+    <!-- Выполненные -->
+    <div class="kanban-column flex-shrink-0" style="width: 280px;">
+        <div class="column-header bg-success bg-opacity-25 rounded-top p-2 d-flex justify-content-between align-items-center">
+            <span class="fw-semibold">
+                <i class="bi bi-check-circle me-1"></i>Выполненные
+            </span>
+            <div class="d-flex align-items-center gap-1">
+                <span class="badge bg-success" id="count-done">{{ columns.done|length }}</span>
+                <button class="btn btn-sm btn-link text-muted p-0 ms-1" onclick="openCreateModal('done')" title="Добавить задачу">
+                    <i class="bi bi-plus-lg"></i>
+                </button>
+            </div>
+        </div>
+        <div class="kanban-cards bg-dark bg-opacity-50 rounded-bottom p-2"
+             id="column-done" data-status="done">
+            {% for task in columns.done %}
+                {% include 'board/_task_card.html' with task=task %}
+            {% endfor %}
+            {% if not columns.done %}
+            <div class="text-muted text-center small py-3 empty-placeholder">
+                <i class="bi bi-inbox"></i><br>Нет задач
+            </div>
+            {% endif %}
+        </div>
+    </div>
+</div>
+
+<!-- Task Create/Edit Modal -->
+<div class="modal fade" id="taskModal" tabindex="-1">
+    <div class="modal-dialog modal-lg">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title" id="taskModalTitle">
+                    <i class="bi bi-plus-circle me-2"></i>Новая задача
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <form id="taskForm">
+                    <input type="hidden" id="taskId" value="">
+                    <input type="hidden" id="taskInitialStatus" value="new">
+                    <div class="row g-3">
+                        <div class="col-12">
+                            <label class="form-label">Название <span class="text-danger">*</span></label>
+                            <input type="text" class="form-control" id="taskTitle" required placeholder="Название задачи">
+                        </div>
+                        <div class="col-12">
+                            <label class="form-label">Описание</label>
+                            <textarea class="form-control" id="taskDescription" rows="2" placeholder="Описание задачи"></textarea>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Категория</label>
+                            <select class="form-select" id="taskCategory">
+                                <option value="other">Другое</option>
+                                <option value="study">Учёба</option>
+                                <option value="work">Работа</option>
+                                <option value="household">Быт</option>
+                                <option value="health">Здоровье</option>
+                                <option value="personal">Личное</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Приоритет</label>
+                            <select class="form-select" id="taskPriority">
+                                <option value="medium">Средний</option>
+                                <option value="high">Высокий</option>
+                                <option value="low">Низкий</option>
+                            </select>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Срок выполнения</label>
+                            <input type="datetime-local" class="form-control" id="taskDeadline">
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Оценка времени (мин)</label>
+                            <div class="input-group">
+                                <input type="number" class="form-control" id="taskDuration" min="1" placeholder="60">
+                                <button class="btn btn-outline-info" type="button" id="predictBtn" title="Предсказать реальное время">
+                                    <i class="bi bi-robot"></i>
+                                </button>
+                            </div>
+                            <div id="predictionResult" class="form-text text-info mt-1 d-none"></div>
+                        </div>
+                        <div class="col-md-6">
+                            <label class="form-label">Статус</label>
+                            <select class="form-select" id="taskStatus">
+                                <option value="new">Новая</option>
+                                <option value="planned">Запланированная</option>
+                                <option value="in_progress">В работе</option>
+                                <option value="done">Выполненная</option>
+                            </select>
+                        </div>
+                    </div>
+                </form>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn btn-primary" id="saveTaskBtn">
+                    <i class="bi bi-save me-1"></i>Сохранить
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Complete Task Modal -->
+<div class="modal fade" id="completeModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="bi bi-check-circle-fill text-success me-2"></i>Завершить задачу
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="completeTaskId">
+                <div class="mb-3">
+                    <label class="form-label">Фактическое время выполнения (минуты)</label>
+                    <input type="number" class="form-control" id="actualDuration" min="1" placeholder="Введите фактическое время в минутах">
+                    <div class="form-text">Это поможет улучшить точность предсказаний в будущем.</div>
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn btn-success" id="confirmCompleteBtn">
+                    <i class="bi bi-check-lg me-1"></i>Завершить
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Assign Goal Modal -->
+<div class="modal fade" id="assignGoalModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="bi bi-trophy-fill text-warning me-2"></i>Привязать к цели
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <input type="hidden" id="assignTaskId">
+                <div class="mb-3">
+                    <label class="form-label">Выберите существующую цель</label>
+                    <select class="form-select" id="goalSelect">
+                        <option value="">— Выберите цель —</option>
+                        {% for goal in goals %}
+                        <option value="{{ goal.id }}">{{ goal.title }}</option>
+                        {% endfor %}
+                    </select>
+                </div>
+                <div class="text-center text-muted my-2">— или —</div>
+                <div class="mb-3">
+                    <label class="form-label">Создать новую цель</label>
+                    <input type="text" class="form-control" id="newGoalTitle" placeholder="Название новой цели">
+                </div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn btn-warning" id="confirmAssignGoalBtn">
+                    <i class="bi bi-link me-1"></i>Привязать
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script src="{% static 'js/board.js' %}"></script>
+{% endblock %}

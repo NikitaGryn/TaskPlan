@@ -1,0 +1,87 @@
+{% load static %}
+<div class="task-card card mb-2 priority-{{ task.priority_color }}"
+     data-task-id="{{ task.id }}"
+     data-status="{{ task.status }}"
+     draggable="true">
+    <div class="card-body p-2">
+        <div class="d-flex justify-content-between align-items-start">
+            <div class="flex-grow-1 me-2">
+                <div class="fw-semibold task-title mb-1">{{ task.title }}</div>
+                {% if task.is_overdue_risk %}
+                <div class="text-danger small mb-1">
+                    <i class="bi bi-exclamation-triangle-fill"></i> Риск срыва
+                </div>
+                {% endif %}
+                <div class="d-flex flex-wrap gap-1 align-items-center">
+                    <span class="badge bg-secondary small">{{ task.get_category_display }}</span>
+                    {% if task.deadline %}
+                    <span class="badge bg-dark border border-secondary small">
+                        <i class="bi bi-clock"></i> {{ task.deadline|date:"d.m H:i" }}
+                    </span>
+                    {% endif %}
+                    {% if task.estimated_duration %}
+                    <span class="badge bg-dark border border-secondary small">
+                        <i class="bi bi-hourglass-split"></i> {{ task.estimated_duration }}м
+                    </span>
+                    {% endif %}
+                </div>
+                {% if task.goal %}
+                <div class="mt-1">
+                    <span class="badge bg-info text-dark small">
+                        <i class="bi bi-trophy"></i> {{ task.goal.title }}
+                    </span>
+                </div>
+                {% endif %}
+                {% if task.scheduled_start %}
+                <div class="mt-1 text-muted small">
+                    <i class="bi bi-calendar-check"></i> {{ task.scheduled_start|date:"d.m H:i" }}
+                </div>
+                {% endif %}
+            </div>
+            <div class="dropdown task-menu-dropdown">
+                <button class="btn btn-sm btn-link text-muted task-menu-btn p-0"
+                        data-bs-toggle="dropdown" aria-expanded="false"
+                        title="Действия">
+                    <i class="bi bi-three-dots-vertical"></i>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li>
+                        <button class="dropdown-item" onclick="openEditModal({{ task.id }})">
+                            <i class="bi bi-pencil me-2"></i>Редактировать
+                        </button>
+                    </li>
+                    {% if task.status != 'in_progress' and task.status != 'done' %}
+                    <li>
+                        <button class="dropdown-item" onclick="startTask({{ task.id }})">
+                            <i class="bi bi-play-fill me-2 text-success"></i>Начать выполнение
+                        </button>
+                    </li>
+                    {% endif %}
+                    {% if task.status != 'done' %}
+                    <li>
+                        <button class="dropdown-item" onclick="openCompleteModal({{ task.id }})">
+                            <i class="bi bi-check-circle me-2 text-success"></i>Отметить выполненной
+                        </button>
+                    </li>
+                    {% endif %}
+                    <li>
+                        <button class="dropdown-item" onclick="rescheduleTask({{ task.id }})">
+                            <i class="bi bi-arrow-repeat me-2 text-info"></i>Перепланировать
+                        </button>
+                    </li>
+                    <li>
+                        <button class="dropdown-item" onclick="openAssignGoalModal({{ task.id }})">
+                            <i class="bi bi-trophy me-2 text-warning"></i>Добавить к цели
+                        </button>
+                    </li>
+                    <li><hr class="dropdown-divider"></li>
+                    <li>
+                        <button class="dropdown-item text-danger" onclick="deleteTask({{ task.id }})">
+                            <i class="bi bi-trash me-2"></i>Удалить
+                        </button>
+                    </li>
+                </ul>
+            </div>
+        </div>
+    </div>
+</div>
