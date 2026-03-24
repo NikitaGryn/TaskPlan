@@ -139,19 +139,21 @@ class TaskCompleteView(LoginRequiredMixin, View):
                 pass
         task.save()
 
+        correction_factor = None
         if task.estimated_duration and task.actual_duration:
             correction_factor = task.actual_duration / task.estimated_duration
-            ExecutionHistory.objects.update_or_create(
-                task=task,
-                defaults={
-                    'user': request.user,
-                    'category': task.category,
-                    'estimated_duration': task.estimated_duration,
-                    'actual_duration': task.actual_duration,
-                    'correction_factor': correction_factor,
-                    'completed_at': task.completed_at,
-                }
-            )
+
+        ExecutionHistory.objects.update_or_create(
+            task=task,
+            defaults={
+                'user': request.user,
+                'category': task.category,
+                'estimated_duration': task.estimated_duration or None,
+                'actual_duration': task.actual_duration or None,
+                'correction_factor': correction_factor,
+                'completed_at': task.completed_at,
+            }
+        )
 
         if task.goal:
             task.goal.check_achieved()
@@ -318,4 +320,46 @@ class TaskDetailView(LoginRequiredMixin, View):
             'created_at': task.created_at.isoformat(),
             'priority_color': task.priority_color,
             'status_label': task.status_label,
+        })
+
+
+class TaskRescheduleView(LoginRequiredMixin, View):
+    def post(self, request, pk):
+        from datetime import timedelta
+        from django.utils.dateparse import parse_datetime
+        task = get_object_or_404(Task, pk=pk, user=request.user)
+        try:
+            data = json.loads(request.body)
+        except (json.JSONDecodeError, Exception):
+            data = {}
+
+        scheduled_start_str = data.get('scheduled_start')
+        if not scheduled_start_str:
+            return JsonResponse({'success': False, 'error': 'scheduled_start обязателен'})
+
+        scheduled_start = parse_datetime(scheduled_start_str)
+        if not scheduled_start:
+            return JsonResponse({'success': False, 'error': 'Неверный формат даты'})
+
+        # Make aware if naive
+        if timezone.is_naive(scheduled_start):
+            scheduled_start = timezone.make_aware(scheduled_start)
+
+        now = timezone.now()
+        if scheduled_start < now:
+            return JsonResponse({'success': False, 'error': 'Нельзя запланировать на прошедшее время'})
+
+        duration = task.estimated_duration or 60
+        scheduled_end = scheduled_start + timedelta(minutes=duration)
+
+        task.scheduled_start = scheduled_start
+        task.scheduled_end = scheduled_end
+        if task.status == Task.STATUS_NEW:
+            task.status = Task.STATUS_PLANNED
+        task.save(update_fields=['scheduled_start', 'scheduled_end', 'status', 'updated_at'])
+
+        return JsonResponse({
+            'success': True,
+            'scheduled_start': task.scheduled_start.isoformat(),
+            'scheduled_end': task.scheduled_end.isoformat(),
         })

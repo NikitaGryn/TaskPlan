@@ -21,12 +21,16 @@ class TaskScheduler:
 
         time_slots = list(TimeSlot.objects.filter(user=self.user))
         if not time_slots:
-            # No time slots configured — clear scheduling info
-            task.scheduled_start = None
-            task.scheduled_end = None
-            task.is_overdue_risk = False
-            task.save(update_fields=['scheduled_start', 'scheduled_end', 'is_overdue_risk', 'updated_at'])
-            return None
+            # No time slots configured — use default 9:00-20:00 every day
+            from datetime import time as time_type
+
+            class DefaultSlot:
+                def __init__(self, day):
+                    self.day_of_week = day
+                    self.start_time = time_type(9, 0)
+                    self.end_time = time_type(20, 0)
+
+            time_slots = [DefaultSlot(d) for d in range(7)]
 
         now = timezone.now()
         deadline = task.deadline

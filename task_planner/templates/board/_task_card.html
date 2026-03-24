@@ -2,13 +2,13 @@
 <div class="task-card card mb-2 priority-{{ task.priority_color }}"
      data-task-id="{{ task.id }}"
      data-status="{{ task.status }}"
-     draggable="true">
+     {% if task.status != 'done' %}draggable="true"{% endif %}>
     <div class="card-body p-2">
         <div class="d-flex justify-content-between align-items-start">
             <div class="flex-grow-1 me-2">
                 <div class="fw-semibold task-title mb-1">{{ task.title }}</div>
                 {% if task.is_overdue_risk %}
-                <div class="text-danger small mb-1">
+                <div class="text-danger small mb-1 overdue-risk-badge">
                     <i class="bi bi-exclamation-triangle-fill"></i> Риск срыва
                 </div>
                 {% endif %}
@@ -26,7 +26,7 @@
                     {% endif %}
                 </div>
                 {% if task.goal %}
-                <div class="mt-1">
+                <div class="mt-1 task-goal-badge" data-goal-id="{{ task.goal.id }}">
                     <span class="badge bg-info text-dark small">
                         <i class="bi bi-trophy"></i> {{ task.goal.title }}
                     </span>
@@ -38,50 +38,12 @@
                 </div>
                 {% endif %}
             </div>
-            <div class="dropdown task-menu-dropdown">
-                <button class="btn btn-sm btn-link text-muted task-menu-btn p-0"
-                        data-bs-toggle="dropdown" aria-expanded="false"
-                        title="Действия">
-                    <i class="bi bi-three-dots-vertical"></i>
-                </button>
-                <ul class="dropdown-menu dropdown-menu-end">
-                    <li>
-                        <button class="dropdown-item" onclick="openEditModal({{ task.id }})">
-                            <i class="bi bi-pencil me-2"></i>Редактировать
-                        </button>
-                    </li>
-                    {% if task.status != 'in_progress' and task.status != 'done' %}
-                    <li>
-                        <button class="dropdown-item" onclick="startTask({{ task.id }})">
-                            <i class="bi bi-play-fill me-2 text-success"></i>Начать выполнение
-                        </button>
-                    </li>
-                    {% endif %}
-                    {% if task.status != 'done' %}
-                    <li>
-                        <button class="dropdown-item" onclick="openCompleteModal({{ task.id }})">
-                            <i class="bi bi-check-circle me-2 text-success"></i>Отметить выполненной
-                        </button>
-                    </li>
-                    {% endif %}
-                    <li>
-                        <button class="dropdown-item" onclick="rescheduleTask({{ task.id }})">
-                            <i class="bi bi-arrow-repeat me-2 text-info"></i>Перепланировать
-                        </button>
-                    </li>
-                    <li>
-                        <button class="dropdown-item" onclick="openAssignGoalModal({{ task.id }})">
-                            <i class="bi bi-trophy me-2 text-warning"></i>Добавить к цели
-                        </button>
-                    </li>
-                    <li><hr class="dropdown-divider"></li>
-                    <li>
-                        <button class="dropdown-item text-danger" onclick="deleteTask({{ task.id }})">
-                            <i class="bi bi-trash me-2"></i>Удалить
-                        </button>
-                    </li>
-                </ul>
-            </div>
+            <button class="btn btn-sm btn-link text-muted task-menu-btn p-0"
+                    type="button"
+                    onclick="toggleTaskMenu(this)"
+                    title="Действия">
+                <i class="bi bi-three-dots-vertical"></i>
+            </button>
         </div>
     </div>
 </div>

@@ -2,14 +2,15 @@
  * Goals panel management for TaskPlanner
  */
 
+let deleteGoalModal = null;
+let pendingDeleteGoalId = null;
+
 document.addEventListener('DOMContentLoaded', () => {
     const goalsOffcanvas = document.getElementById('goalsOffcanvas');
     if (!goalsOffcanvas) return;
 
-    // Load goals when offcanvas opens
     goalsOffcanvas.addEventListener('show.bs.offcanvas', loadGoals);
 
-    // Create goal form toggle
     const createGoalBtn = document.getElementById('createGoalBtn');
     const createGoalForm = document.getElementById('createGoalForm');
     const cancelGoalBtn = document.getElementById('cancelGoalBtn');
@@ -29,6 +30,8 @@ document.addEventListener('DOMContentLoaded', () => {
             createGoalForm.classList.add('d-none');
             document.getElementById('goalTitle').value = '';
             document.getElementById('goalDescription').value = '';
+            const targetEl = document.getElementById('goalTargetTasks');
+            if (targetEl) targetEl.value = '';
         });
     }
 
@@ -36,10 +39,19 @@ document.addEventListener('DOMContentLoaded', () => {
         saveGoalBtn.addEventListener('click', saveGoal);
     }
 
-    // Recommend button
     const recommendBtn = document.getElementById('recommendBtn');
     if (recommendBtn) {
         recommendBtn.addEventListener('click', getRecommendation);
+    }
+
+    // Delete goal modal
+    const deleteModalEl = document.getElementById('deleteGoalModal');
+    if (deleteModalEl) {
+        deleteGoalModal = new bootstrap.Modal(deleteModalEl);
+        const confirmBtn = document.getElementById('confirmDeleteGoalBtn');
+        if (confirmBtn) {
+            confirmBtn.addEventListener('click', executeDeleteGoal);
+        }
     }
 });
 
@@ -70,7 +82,12 @@ function renderGoals(goals, container) {
         return;
     }
 
-    container.innerHTML = goals.map(goal => `
+    container.innerHTML = goals.map(goal => {
+        const targetInfo = goal.target_tasks
+            ? `<span class="small text-muted">${goal.completed_tasks}/${goal.target_tasks} задач</span>`
+            : `<span class="small text-muted">${goal.completed_tasks}/${goal.total_tasks} задач</span>`;
+
+        return `
         <div class="card mb-2 ${goal.is_achieved ? 'border-success' : 'border-secondary'}" id="goal-card-${goal.id}">
             <div class="card-body p-2">
                 <div class="d-flex justify-content-between align-items-start mb-1">
@@ -78,13 +95,13 @@ function renderGoals(goals, container) {
                         ${goal.is_achieved ? '<i class="bi bi-trophy-fill text-warning me-1"></i>' : ''}
                         ${escapeHtml(goal.title)}
                     </div>
-                    <button class="btn btn-sm btn-link text-danger p-0" onclick="deleteGoal(${goal.id})" title="Удалить цель">
+                    <button class="btn btn-sm btn-link text-danger p-0" onclick="openDeleteGoalModal(${goal.id}, '${escapeAttr(goal.title)}')" title="Удалить цель">
                         <i class="bi bi-x-lg"></i>
                     </button>
                 </div>
                 ${goal.description ? `<div class="text-muted small mb-1">${escapeHtml(goal.description)}</div>` : ''}
                 <div class="d-flex justify-content-between align-items-center mb-1">
-                    <span class="small text-muted">${goal.completed_tasks}/${goal.total_tasks} задач</span>
+                    ${targetInfo}
                     <span class="badge ${goal.is_achieved ? 'bg-success' : 'bg-secondary'}">${goal.progress_percent}%</span>
                 </div>
                 <div class="progress" style="height: 6px;">
@@ -93,13 +110,15 @@ function renderGoals(goals, container) {
                 </div>
                 ${goal.is_achieved ? '<div class="text-success small mt-1"><i class="bi bi-check-circle-fill me-1"></i>Цель достигнута!</div>' : ''}
             </div>
-        </div>
-    `).join('');
+        </div>`;
+    }).join('');
 }
 
 async function saveGoal() {
     const title = document.getElementById('goalTitle').value.trim();
     const description = document.getElementById('goalDescription').value.trim();
+    const targetTasksEl = document.getElementById('goalTargetTasks');
+    const target_tasks = targetTasksEl && targetTasksEl.value ? parseInt(targetTasksEl.value) : null;
 
     if (!title) {
         document.getElementById('goalTitle').classList.add('is-invalid');
@@ -107,14 +126,19 @@ async function saveGoal() {
     }
     document.getElementById('goalTitle').classList.remove('is-invalid');
 
-    const result = await apiPost('/api/goals/create/', { title, description });
+    const payload = { title, description };
+    if (target_tasks && target_tasks > 0) {
+        payload.target_tasks = target_tasks;
+    }
+
+    const result = await apiPost('/api/goals/create/', payload);
     if (result.success) {
         document.getElementById('goalTitle').value = '';
         document.getElementById('goalDescription').value = '';
+        if (targetTasksEl) targetTasksEl.value = '';
         document.getElementById('createGoalForm').classList.add('d-none');
         loadGoals();
 
-        // Also update the assign goal modal select if it exists
         const goalSelect = document.getElementById('goalSelect');
         if (goalSelect) {
             const option = document.createElement('option');
@@ -123,26 +147,48 @@ async function saveGoal() {
             goalSelect.appendChild(option);
         }
     } else {
-        alert('Ошибка создания цели: ' + (result.error || 'Неизвестная ошибка'));
+        showGoalAlert('Ошибка создания цели: ' + (result.error || 'Неизвестная ошибка'), 'danger');
     }
 }
 
-async function deleteGoal(id) {
-    if (!confirm('Удалить эту цель? Задачи останутся, но будут откреплены.')) return;
+function openDeleteGoalModal(id, title) {
+    pendingDeleteGoalId = id;
+    const titleEl = document.getElementById('deleteGoalTitle');
+    if (titleEl) titleEl.textContent = title;
+    if (deleteGoalModal) deleteGoalModal.show();
+}
+
+async function executeDeleteGoal() {
+    if (!pendingDeleteGoalId) return;
+    const id = pendingDeleteGoalId;
+    pendingDeleteGoalId = null;
+    if (deleteGoalModal) deleteGoalModal.hide();
+
     const result = await apiPost(`/api/goals/${id}/delete/`, {});
     if (result.success) {
+        // Убрать карточку цели из панели
         const card = document.getElementById(`goal-card-${id}`);
         if (card) card.remove();
 
-        // Remove from assign modal select too
+        // Убрать из select в модалке привязки
         const option = document.querySelector(`#goalSelect option[value="${id}"]`);
         if (option) option.remove();
+
+        // Убрать бейдж этой цели со всех task-карточек на доске
+        document.querySelectorAll(
+            `.task-goal-badge[data-goal-id="${id}"], .goal-badge-container[data-goal-id="${id}"]`
+        ).forEach(el => el.remove());
 
         const goalsList = document.getElementById('goalsList');
         if (goalsList && goalsList.querySelectorAll('.card').length === 0) {
             renderGoals([], goalsList);
         }
     }
+}
+
+// Keep for backward compat
+async function deleteGoal(id) {
+    openDeleteGoalModal(id, '');
 }
 
 async function getRecommendation() {
@@ -178,9 +224,23 @@ async function getRecommendation() {
     toast.show();
 }
 
+function showGoalAlert(message, type) {
+    const alert = document.createElement('div');
+    alert.className = `alert alert-${type} fade show mt-2`;
+    alert.innerHTML = message;
+    const form = document.getElementById('createGoalForm');
+    if (form) form.appendChild(alert);
+    setTimeout(() => alert.remove(), 3000);
+}
+
 function escapeHtml(text) {
     if (!text) return '';
     const div = document.createElement('div');
     div.appendChild(document.createTextNode(text));
     return div.innerHTML;
+}
+
+function escapeAttr(text) {
+    if (!text) return '';
+    return text.replace(/"/g, '&quot;').replace(/'/g, '&#39;').replace(/\n/g, ' ');
 }

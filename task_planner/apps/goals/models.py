@@ -9,6 +9,7 @@ class Goal(models.Model):
     created_at = models.DateTimeField(auto_now_add=True)
     is_achieved = models.BooleanField(default=False)
     achieved_at = models.DateTimeField(null=True, blank=True)
+    target_tasks = models.PositiveIntegerField(null=True, blank=True, help_text='Целевое количество задач')
 
     class Meta:
         ordering = ['-created_at']
@@ -26,6 +27,10 @@ class Goal(models.Model):
 
     @property
     def progress_percent(self):
+        if self.target_tasks:
+            if self.target_tasks == 0:
+                return 0
+            return min(int((self.completed_tasks / self.target_tasks) * 100), 100)
         total = self.total_tasks
         if total == 0:
             return 0

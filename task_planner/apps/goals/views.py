@@ -23,6 +23,7 @@ class GoalListView(LoginRequiredMixin, View):
                 'completed_tasks': goal.completed_tasks,
                 'progress_percent': goal.progress_percent,
                 'created_at': goal.created_at.isoformat(),
+                'target_tasks': goal.target_tasks,
             })
         return JsonResponse({'success': True, 'goals': data})
 
@@ -36,6 +37,7 @@ class GoalCreateView(LoginRequiredMixin, View):
 
         title = data.get('title', '').strip()
         description = data.get('description', '').strip()
+        target_tasks = data.get('target_tasks')
         existing_task_ids = data.get('existing_task_ids', [])
         new_task_titles = data.get('new_task_titles', [])
 
@@ -46,6 +48,7 @@ class GoalCreateView(LoginRequiredMixin, View):
             user=request.user,
             title=title,
             description=description,
+            target_tasks=int(target_tasks) if target_tasks else None,
         )
 
         if existing_task_ids:
@@ -73,6 +76,7 @@ class GoalCreateView(LoginRequiredMixin, View):
                 'total_tasks': goal.total_tasks,
                 'completed_tasks': goal.completed_tasks,
                 'progress_percent': goal.progress_percent,
+                'target_tasks': goal.target_tasks,
             }
         })
 

@@ -173,7 +173,7 @@
                             </div>
                             <div id="predictionResult" class="form-text text-info mt-1 d-none"></div>
                         </div>
-                        <div class="col-md-6">
+                        <div class="col-md-6" id="statusFieldWrapper" style="display:none;">
                             <label class="form-label">Статус</label>
                             <select class="form-select" id="taskStatus">
                                 <option value="new">Новая</option>
@@ -254,6 +254,29 @@
                 <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
                 <button type="button" class="btn btn-warning" id="confirmAssignGoalBtn">
                     <i class="bi bi-link me-1"></i>Привязать
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+<!-- Delete Task Confirm Modal -->
+<div class="modal fade" id="deleteTaskModal" tabindex="-1">
+    <div class="modal-dialog">
+        <div class="modal-content">
+            <div class="modal-header border-danger">
+                <h5 class="modal-title text-danger">
+                    <i class="bi bi-trash me-2"></i>Удалить задачу
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p>Вы уверены, что хотите удалить задачу <strong id="deleteTaskTitle"></strong>?</p>
+                <p class="text-muted small mb-0">Это действие нельзя отменить.</p>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn btn-danger" id="confirmDeleteTaskBtn">
+                    <i class="bi bi-trash me-1"></i>Удалить
                 </button>
             </div>
         </div>

@@ -30,7 +30,12 @@ class StatisticsView(LoginRequiredMixin, View):
             tasks_qs_period = tasks_qs
 
         completed_tasks = tasks_qs_period.filter(status=Task.STATUS_DONE)
-        completed_count = completed_tasks.count()
+
+        # Count from ExecutionHistory for persistence (survives task deletion)
+        history_qs = ExecutionHistory.objects.filter(user=request.user)
+        if since:
+            history_qs = history_qs.filter(completed_at__gte=since)
+        completed_count = history_qs.count()
 
         overdue_count = tasks_qs_period.filter(
             status__in=[Task.STATUS_NEW, Task.STATUS_PLANNED, Task.STATUS_IN_PROGRESS],
@@ -78,8 +83,9 @@ class StatisticsView(LoginRequiredMixin, View):
             history = history.filter(completed_at__gte=since)
         avg_factor = None
         if history.exists():
-            factors = [h.correction_factor for h in history]
-            avg_factor = round(sum(factors) / len(factors), 2)
+            factors = [h.correction_factor for h in history if h.correction_factor is not None]
+            if factors:
+                avg_factor = round(sum(factors) / len(factors), 2)
 
         # Recent completed tasks
         recent_tasks = completed_tasks.order_by('-completed_at')[:10]

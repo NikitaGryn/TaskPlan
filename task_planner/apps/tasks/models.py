@@ -77,15 +77,15 @@ class Task(models.Model):
 
 class ExecutionHistory(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
-    task = models.OneToOneField(Task, on_delete=models.CASCADE, related_name='history')
+    task = models.OneToOneField(Task, on_delete=models.SET_NULL, null=True, blank=True, related_name='history')
     category = models.CharField(max_length=20)
-    estimated_duration = models.PositiveIntegerField()
-    actual_duration = models.PositiveIntegerField()
-    correction_factor = models.FloatField()
+    estimated_duration = models.PositiveIntegerField(null=True, blank=True)
+    actual_duration = models.PositiveIntegerField(null=True, blank=True)
+    correction_factor = models.FloatField(null=True, blank=True)
     completed_at = models.DateTimeField()
 
     class Meta:
         ordering = ['-completed_at']
 
     def __str__(self):
-        return f'History: {self.task.title}'
+        return f'History: {self.task.title if self.task else "deleted"}'

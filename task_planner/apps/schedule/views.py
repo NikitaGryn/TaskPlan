@@ -10,33 +10,46 @@ from apps.tasks.models import Task
 
 class ScheduleView(LoginRequiredMixin, View):
     def get(self, request):
-        time_slots = TimeSlot.objects.filter(user=request.user)
-        planned_tasks = Task.objects.filter(
+        import json as json_lib
+        week_offset = int(request.GET.get('week', 0))
+
+        all_tasks = Task.objects.filter(
             user=request.user,
-            scheduled_start__isnull=False,
-            status__in=[Task.STATUS_PLANNED, Task.STATUS_IN_PROGRESS],
+            status__in=[Task.STATUS_NEW, Task.STATUS_PLANNED, Task.STATUS_IN_PROGRESS],
         ).select_related('goal')
 
         from django.utils import timezone
         from datetime import timedelta
         today = timezone.now().date()
         monday = today - timedelta(days=today.weekday())
-        week_days = [monday + timedelta(days=i) for i in range(7)]
+        week_days = [monday + timedelta(days=i + week_offset * 7) for i in range(7)]
 
-        tasks_by_day = {i: [] for i in range(7)}
-        for task in planned_tasks:
-            day_idx = task.scheduled_start.weekday()
-            tasks_by_day[day_idx].append(task)
+        tasks_data = []
+        for task in all_tasks:
+            tasks_data.append({
+                'id': task.id,
+                'title': task.title,
+                'priority_color': task.priority_color,
+                'scheduled_start': task.scheduled_start.isoformat() if task.scheduled_start else None,
+                'scheduled_end': task.scheduled_end.isoformat() if task.scheduled_end else None,
+                'estimated_duration': task.estimated_duration or 60,
+                'status': task.status,
+            })
 
-        hours = list(range(6, 24))
+        if request.headers.get('Accept') == 'application/json':
+            return JsonResponse({
+                'success': True,
+                'tasks': tasks_data,
+                'today': today.isoformat(),
+                'weekOffset': week_offset,
+            })
 
         return render(request, 'schedule/index.html', {
-            'time_slots': time_slots,
-            'week_days': week_days,
-            'tasks_by_day': tasks_by_day,
-            'hours': hours,
+            'all_tasks': all_tasks,
             'today': today,
-            'planned_tasks': planned_tasks,
+            'week_days': week_days,
+            'week_offset': week_offset,
+            'tasks_json': json_lib.dumps(tasks_data, ensure_ascii=False),
         })
 
 
