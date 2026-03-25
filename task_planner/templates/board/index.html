@@ -173,15 +173,6 @@
                             </div>
                             <div id="predictionResult" class="form-text text-info mt-1 d-none"></div>
                         </div>
-                        <div class="col-md-6" id="statusFieldWrapper" style="display:none;">
-                            <label class="form-label">Статус</label>
-                            <select class="form-select" id="taskStatus">
-                                <option value="new">Новая</option>
-                                <option value="planned">Запланированная</option>
-                                <option value="in_progress">В работе</option>
-                                <option value="done">Выполненная</option>
-                            </select>
-                        </div>
                     </div>
                 </form>
             </div>
@@ -259,6 +250,34 @@
         </div>
     </div>
 </div>
+<!-- Schedule Task Modal -->
+<div class="modal fade" id="scheduleTaskModal" tabindex="-1">
+    <div class="modal-dialog modal-sm">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h5 class="modal-title">
+                    <i class="bi bi-calendar-plus me-2 text-info"></i>Запланировать
+                </h5>
+                <button type="button" class="btn-close" data-bs-dismiss="modal"></button>
+            </div>
+            <div class="modal-body">
+                <p class="small text-muted mb-2" id="scheduleTaskTitle"></p>
+                <label class="form-label small">Дата начала</label>
+                <input type="date" class="form-control mb-2" id="scheduleTaskDate">
+                <label class="form-label small">Время начала</label>
+                <input type="time" class="form-control" id="scheduleTaskTime" min="07:00" max="23:00" step="3600">
+                <div class="form-text"><i class="bi bi-info-circle me-1"></i>Доступное время: 7:00 — 23:00</div>
+            </div>
+            <div class="modal-footer">
+                <button type="button" class="btn btn-secondary btn-sm" data-bs-dismiss="modal">Отмена</button>
+                <button type="button" class="btn btn-info btn-sm" id="confirmScheduleTaskBtn">
+                    <i class="bi bi-calendar-check me-1"></i>Поставить
+                </button>
+            </div>
+        </div>
+    </div>
+</div>
+
 <!-- Delete Task Confirm Modal -->
 <div class="modal fade" id="deleteTaskModal" tabindex="-1">
     <div class="modal-dialog">

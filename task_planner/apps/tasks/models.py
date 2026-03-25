@@ -79,6 +79,7 @@ class ExecutionHistory(models.Model):
     user = models.ForeignKey(User, on_delete=models.CASCADE)
     task = models.OneToOneField(Task, on_delete=models.SET_NULL, null=True, blank=True, related_name='history')
     category = models.CharField(max_length=20)
+    priority = models.CharField(max_length=10, blank=True, default='medium')
     estimated_duration = models.PositiveIntegerField(null=True, blank=True)
     actual_duration = models.PositiveIntegerField(null=True, blank=True)
     correction_factor = models.FloatField(null=True, blank=True)

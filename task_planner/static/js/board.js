@@ -8,16 +8,30 @@ let completeModal = null;
 let assignGoalModal = null;
 let deleteTaskModal = null;
 let pendingDeleteTaskId = null;
+let pendingScheduleTaskId = null;
+let scheduleTaskModal = null;
+
+function getTaskModal() {
+    if (!taskModal) taskModal = new bootstrap.Modal(document.getElementById('taskModal'));
+    return taskModal;
+}
+function getCompleteModal() {
+    if (!completeModal) completeModal = new bootstrap.Modal(document.getElementById('completeModal'));
+    return completeModal;
+}
+function getAssignGoalModal() {
+    if (!assignGoalModal) assignGoalModal = new bootstrap.Modal(document.getElementById('assignGoalModal'));
+    return assignGoalModal;
+}
 
 document.addEventListener('DOMContentLoaded', () => {
-    taskModal = new bootstrap.Modal(document.getElementById('taskModal'));
-    completeModal = new bootstrap.Modal(document.getElementById('completeModal'));
-    assignGoalModal = new bootstrap.Modal(document.getElementById('assignGoalModal'));
 
     const deleteModalEl = document.getElementById('deleteTaskModal');
     if (deleteModalEl) {
         deleteTaskModal = new bootstrap.Modal(deleteModalEl);
     }
+
+    document.getElementById('confirmScheduleTaskBtn')?.addEventListener('click', executeScheduleTask);
 
     COLUMNS.forEach(status => {
         const el = document.getElementById(`column-${status}`);
@@ -156,15 +170,13 @@ function openCreateModal(status) {
     document.getElementById('taskPriority').value = 'medium';
     document.getElementById('taskDeadline').value = '';
     document.getElementById('taskDuration').value = '';
-    document.getElementById('taskStatus').value = status;
     document.getElementById('taskModalTitle').innerHTML = '<i class="bi bi-plus-circle me-2"></i>Новая задача';
 
-    // Hide status field for create
-    const statusWrapper = document.getElementById('statusFieldWrapper');
-    if (statusWrapper) statusWrapper.style.display = 'none';
+    const predictBtn = document.getElementById('predictBtn');
+    if (predictBtn) predictBtn.style.display = '';
 
     clearPrediction();
-    taskModal.show();
+    getTaskModal().show();
 }
 
 async function openEditModal(taskId) {
@@ -179,7 +191,7 @@ async function openEditModal(taskId) {
     document.getElementById('taskDescription').value = data.description || '';
     document.getElementById('taskCategory').value = data.category;
     document.getElementById('taskPriority').value = data.priority;
-    document.getElementById('taskStatus').value = data.status;
+    document.getElementById('taskInitialStatus').value = data.status;
     document.getElementById('taskDuration').value = data.estimated_duration || '';
 
     if (data.deadline) {
@@ -192,12 +204,11 @@ async function openEditModal(taskId) {
 
     document.getElementById('taskModalTitle').innerHTML = '<i class="bi bi-pencil me-2"></i>Редактировать задачу';
 
-    // Show status field for edit
-    const statusWrapper = document.getElementById('statusFieldWrapper');
-    if (statusWrapper) statusWrapper.style.display = '';
+    const predictBtn = document.getElementById('predictBtn');
+    if (predictBtn) predictBtn.style.display = data.status === 'done' ? 'none' : '';
 
     clearPrediction();
-    taskModal.show();
+    getTaskModal().show();
 }
 
 async function saveTask() {
@@ -210,13 +221,7 @@ async function saveTask() {
     }
     document.getElementById('taskTitle').classList.remove('is-invalid');
 
-    // Get status: if creating use the initial status (from column), if editing use the select
-    let status;
-    if (taskId) {
-        status = document.getElementById('taskStatus').value;
-    } else {
-        status = document.getElementById('taskInitialStatus').value || 'new';
-    }
+    const status = document.getElementById('taskInitialStatus').value || 'new';
 
     const payload = {
         title: title,
@@ -243,7 +248,7 @@ async function saveTask() {
     saveBtn.innerHTML = '<i class="bi bi-save me-1"></i>Сохранить';
 
     if (result.success) {
-        taskModal.hide();
+        getTaskModal().hide();
 
         if (taskId) {
             const oldCard = document.querySelector(`[data-task-id="${taskId}"]`);
@@ -329,7 +334,7 @@ async function deleteTask(taskId) {
 function openCompleteModal(taskId) {
     document.getElementById('completeTaskId').value = taskId;
     document.getElementById('actualDuration').value = '';
-    completeModal.show();
+    getCompleteModal().show();
 }
 
 async function completeTask() {
@@ -347,7 +352,7 @@ async function completeTask() {
     btn.disabled = false;
 
     if (result.success) {
-        completeModal.hide();
+        getCompleteModal().hide();
 
         const card = document.querySelector(`[data-task-id="${taskId}"]`);
         if (card) {
@@ -357,6 +362,7 @@ async function completeTask() {
             // Remove "Начать выполнение" and "Отметить выполненной" buttons
             removeStartButton(card);
             removeCompleteButton(card);
+            removeOverdueRiskBadge(card);
             card.removeAttribute('draggable');
 
             const doneCol = document.getElementById('column-done');
@@ -379,7 +385,7 @@ function openAssignGoalModal(taskId) {
     document.getElementById('assignTaskId').value = taskId;
     document.getElementById('goalSelect').value = '';
     document.getElementById('newGoalTitle').value = '';
-    assignGoalModal.show();
+    getAssignGoalModal().show();
 }
 
 async function assignGoal() {
@@ -402,7 +408,7 @@ async function assignGoal() {
     const result = await apiPost('/api/tasks/assign-goal/', payload);
 
     if (result.success) {
-        assignGoalModal.hide();
+        getAssignGoalModal().hide();
         showAlert(`Задача привязана к цели "${result.goal_title}"`, 'success');
 
         const card = document.querySelector(`[data-task-id="${taskId}"]`);
@@ -504,9 +510,12 @@ async function predictTime() {
     btn.disabled = true;
     btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>';
 
+    const priority = document.getElementById('taskPriority')?.value || 'medium';
+
     const result = await apiPost('/api/tasks/predict-time/', {
         category: category,
         estimated_duration: parseInt(duration),
+        priority: priority,
     });
 
     btn.disabled = false;
@@ -517,10 +526,24 @@ async function predictTime() {
     if (result.success) {
         resultEl.classList.remove('d-none');
         if (result.has_enough_data) {
+            const modelIcon = result.model_name === 'RandomForest'
+                ? '<i class="bi bi-diagram-3 me-1 text-success"></i>'
+                : result.model_name === 'LinearRegression'
+                    ? '<i class="bi bi-graph-up me-1 text-info"></i>'
+                    : '<i class="bi bi-calculator me-1 text-warning"></i>';
+            let importancesHtml = '';
+            if (result.feature_importances) {
+                const fi = result.feature_importances;
+                importancesHtml = `<div class="mt-1 text-muted" style="font-size:0.8em">
+                    Вклад признаков: оценка ${Math.round(fi.estimated_duration*100)}%,
+                    приоритет ${Math.round(fi.priority*100)}%,
+                    категория ${Math.round(fi.category*100)}%
+                </div>`;
+            }
             resultEl.innerHTML = `
-                <i class="bi bi-robot me-1"></i>
-                Предсказание: <strong>${result.predicted_duration} мин</strong>
-                (коэф. ${result.factor}) — ${result.message}
+                ${modelIcon}<strong>${result.predicted_duration} мин</strong>
+                <span class="text-muted ms-1" style="font-size:0.85em">${result.message}</span>
+                ${importancesHtml}
             `;
         } else {
             resultEl.innerHTML = `<i class="bi bi-info-circle me-1"></i>${result.message}`;
@@ -605,11 +628,12 @@ function _getFloatingMenu() {
         menu.style.cssText = [
             'display:none',
             'position:fixed',
-            'min-width:220px',
+            'min-width:250px',
             'z-index:99999',
             'background:#212529',
             'border:1px solid rgba(255,255,255,.15)',
             'padding:4px 0',
+            'padding-left:8px',
             'margin:0',
         ].join(';');
         document.body.appendChild(menu);
@@ -648,6 +672,8 @@ function toggleTaskMenu(btn) {
     }
     html += `<li><button class="dropdown-item" onclick="openAssignGoalModal(${taskId});_closeTaskMenu()">
             <i class="bi bi-trophy me-2 text-warning"></i>Добавить к цели</button></li>
+        <li><button class="dropdown-item" onclick="openScheduleTaskModal(${taskId});_closeTaskMenu()">
+            <i class="bi bi-calendar-plus me-2 text-info"></i>Планировать</button></li>
         <li><hr class="dropdown-divider my-1"></li>
         <li><button class="dropdown-item text-danger" onclick="openDeleteTaskModal(${taskId});_closeTaskMenu()">
             <i class="bi bi-trash me-2"></i>Удалить</button></li>`;
@@ -656,7 +682,7 @@ function toggleTaskMenu(btn) {
 
     // Позиционировать правее кнопки
     const rect      = btn.getBoundingClientRect();
-    const menuW     = 228;
+    const menuW     = 258;
     const menuH     = menu.scrollHeight || 220;
 
     let left = rect.right + 6;
@@ -684,3 +710,74 @@ document.addEventListener('click', (e) => {
         _closeTaskMenu();
     }
 });
+
+function openScheduleTaskModal(taskId) {
+    pendingScheduleTaskId = taskId;
+
+    const card = document.querySelector(`[data-task-id="${taskId}"]`);
+    const title = card?.querySelector('.task-title')?.textContent?.trim() || '';
+    const titleEl = document.getElementById('scheduleTaskTitle');
+    if (titleEl) titleEl.textContent = title;
+
+    // Дефолт — следующий час в диапазоне 7:00–23:00
+    const SCHED_MIN_HOUR = 7;
+    const SCHED_MAX_HOUR = 23;
+    const now = new Date();
+    now.setMinutes(0, 0, 0);
+    let nextHour = now.getHours() + 1;
+    let defaultDate = new Date(now);
+    if (nextHour < SCHED_MIN_HOUR) nextHour = SCHED_MIN_HOUR;
+    if (nextHour > SCHED_MAX_HOUR) {
+        defaultDate.setDate(defaultDate.getDate() + 1);
+        nextHour = SCHED_MIN_HOUR;
+    }
+    defaultDate.setHours(nextHour, 0, 0, 0);
+    const pad = n => String(n).padStart(2, '0');
+
+    const dateInput = document.getElementById('scheduleTaskDate');
+    const timeInput = document.getElementById('scheduleTaskTime');
+    if (dateInput) {
+        dateInput.value = `${defaultDate.getFullYear()}-${pad(defaultDate.getMonth()+1)}-${pad(defaultDate.getDate())}`;
+    }
+    if (timeInput) {
+        timeInput.value = `${pad(nextHour)}:00`;
+    }
+
+    // Ленивая инициализация модала
+    const modalEl = document.getElementById('scheduleTaskModal');
+    if (!modalEl) { showAlert('Модал не найден', 'danger'); return; }
+    if (!scheduleTaskModal) scheduleTaskModal = new bootstrap.Modal(modalEl);
+    scheduleTaskModal.show();
+}
+
+async function executeScheduleTask() {
+    const taskId = pendingScheduleTaskId;
+    if (!taskId) return;
+
+    const dateVal = document.getElementById('scheduleTaskDate')?.value;
+    const timeVal = document.getElementById('scheduleTaskTime')?.value;
+    if (!dateVal || !timeVal) { showAlert('Выберите дату и время', 'warning'); return; }
+
+    const hour = parseInt(timeVal.split(':')[0], 10);
+    if (hour < 7 || hour > 23) {
+        showAlert('Выберите время в диапазоне 7:00 — 23:00', 'warning');
+        return;
+    }
+
+    const scheduledStart = new Date(`${dateVal}T${timeVal}:00`).toISOString();
+
+    const btn = document.getElementById('confirmScheduleTaskBtn');
+    if (btn) { btn.disabled = true; btn.innerHTML = '<span class="spinner-border spinner-border-sm"></span>'; }
+
+    const result = await apiPost(`/api/tasks/${taskId}/reschedule/`, { scheduled_start: scheduledStart });
+
+    if (btn) { btn.disabled = false; btn.innerHTML = '<i class="bi bi-calendar-check me-1"></i>Поставить'; }
+
+    if (result.success) {
+        pendingScheduleTaskId = null;
+        if (scheduleTaskModal) scheduleTaskModal.hide();
+        showAlert('Задача добавлена в расписание', 'success');
+    } else {
+        showAlert(result.error || 'Ошибка планирования', 'danger');
+    }
+}

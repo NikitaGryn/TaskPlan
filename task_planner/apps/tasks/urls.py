@@ -13,4 +13,5 @@ urlpatterns = [
     path('api/tasks/predict-time/', views.TaskPredictTimeView.as_view(), name='task-predict-time'),
     path('api/tasks/recommend/', views.TaskRecommendView.as_view(), name='task-recommend'),
     path('api/tasks/<int:pk>/reschedule/', views.TaskRescheduleView.as_view(), name='task-reschedule'),
+    path('tasks/export/', views.TaskExportExcelView.as_view(), name='task-export'),
 ]

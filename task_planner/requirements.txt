@@ -1,5 +1,7 @@
 Django==4.2.11
 dj-database-url==2.1.0
 python-decouple==3.8
-scikit-learn==1.4.0
-numpy==1.26.4
+scikit-learn>=1.4.0
+numpy>=1.26.4
+reportlab>=4.0.0
+openpyxl>=3.1.0

@@ -32,11 +32,6 @@
                     </span>
                 </div>
                 {% endif %}
-                {% if task.scheduled_start %}
-                <div class="mt-1 text-muted small">
-                    <i class="bi bi-calendar-check"></i> {{ task.scheduled_start|date:"d.m H:i" }}
-                </div>
-                {% endif %}
             </div>
             <button class="btn btn-sm btn-link text-muted task-menu-btn p-0"
                     type="button"

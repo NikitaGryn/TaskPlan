@@ -23,28 +23,21 @@
         <div id="scheduleGrid"></div>
     </div>
 
-    <!-- Unscheduled tasks sidebar -->
+    <!-- Tasks sidebar -->
     <div style="width: 220px; flex-shrink: 0;">
         <div class="card">
-            <div class="card-header py-2">
-                <h6 class="mb-0 small"><i class="bi bi-list-task me-1"></i>Нераспределённые</h6>
+            <div class="card-header py-2 d-flex justify-content-between align-items-center">
+                <h6 class="mb-0 small"><i class="bi bi-list-task me-1"></i>Задачи</h6>
+                <span class="text-muted small">↔ тащи в слот</span>
             </div>
-            <div id="unscheduledList" class="p-2" style="max-height: 600px; overflow-y: auto;">
+            <div id="taskSidebarList" class="p-2" style="max-height: 600px; overflow-y: auto;">
                 <div class="text-muted small text-center py-2">Загрузка...</div>
-            </div>
-        </div>
-        <div class="card mt-2">
-            <div class="card-body p-2">
-                <p class="small text-muted mb-0">
-                    <i class="bi bi-info-circle me-1"></i>
-                    Перетащите задачу на нужный час для планирования. Задачи без оценки времени получают 60 мин по умолчанию.
-                </p>
             </div>
         </div>
     </div>
 </div>
 
-<script id="scheduleData" type="application/json">{{ tasks_json }}</script>
+<script id="scheduleData" type="application/json">{{ tasks_json|safe }}</script>
 <script>
 const SERVER_TODAY = "{{ today|date:'Y-m-d' }}";
 const SERVER_WEEK_OFFSET = {{ week_offset }};

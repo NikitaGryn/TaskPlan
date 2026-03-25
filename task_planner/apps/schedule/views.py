@@ -1,16 +1,26 @@
-import json
+import io
+import json as json_lib
+from datetime import timedelta
+
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.http import JsonResponse
-from django.shortcuts import get_object_or_404, render
+from django.http import HttpResponse, JsonResponse
+from django.shortcuts import render
+from django.utils import timezone
 from django.views import View
 
-from .models import TimeSlot
+from reportlab.lib import colors
+from reportlab.lib.pagesizes import A4, landscape
+from reportlab.lib.styles import getSampleStyleSheet, ParagraphStyle
+from reportlab.lib.units import mm
+from reportlab.platypus import SimpleDocTemplate, Table, TableStyle, Paragraph, Spacer
+from reportlab.pdfbase import pdfmetrics
+from reportlab.pdfbase.ttfonts import TTFont
+
 from apps.tasks.models import Task
 
 
 class ScheduleView(LoginRequiredMixin, View):
     def get(self, request):
-        import json as json_lib
         week_offset = int(request.GET.get('week', 0))
 
         all_tasks = Task.objects.filter(
@@ -18,9 +28,7 @@ class ScheduleView(LoginRequiredMixin, View):
             status__in=[Task.STATUS_NEW, Task.STATUS_PLANNED, Task.STATUS_IN_PROGRESS],
         ).select_related('goal')
 
-        from django.utils import timezone
-        from datetime import timedelta
-        today = timezone.now().date()
+        today = timezone.localtime(timezone.now()).date()
         monday = today - timedelta(days=today.weekday())
         week_days = [monday + timedelta(days=i + week_offset * 7) for i in range(7)]
 
@@ -34,6 +42,7 @@ class ScheduleView(LoginRequiredMixin, View):
                 'scheduled_end': task.scheduled_end.isoformat() if task.scheduled_end else None,
                 'estimated_duration': task.estimated_duration or 60,
                 'status': task.status,
+                'deadline': task.deadline.isoformat() if task.deadline else None,
             })
 
         if request.headers.get('Accept') == 'application/json':
@@ -53,87 +62,127 @@ class ScheduleView(LoginRequiredMixin, View):
         })
 
 
-class SettingsView(LoginRequiredMixin, View):
+class SchedulePDFView(LoginRequiredMixin, View):
+
+    HOURS = list(range(7, 24))
+    DAY_NAMES = ['Пн', 'Вт', 'Ср', 'Чт', 'Пт', 'Сб', 'Вс']
+
     def get(self, request):
-        time_slots = TimeSlot.objects.filter(user=request.user)
-        return render(request, 'settings/index.html', {
-            'time_slots': time_slots,
-        })
+        week_offset = int(request.GET.get('week', 0))
 
+        today = timezone.localtime(timezone.now()).date()
+        monday = today - timedelta(days=today.weekday())
+        week_days = [monday + timedelta(days=i + week_offset * 7) for i in range(7)]
 
-class TimeSlotListView(LoginRequiredMixin, View):
-    def get(self, request):
-        slots = TimeSlot.objects.filter(user=request.user)
-        data = [
-            {
-                'id': s.id,
-                'day_of_week': s.day_of_week,
-                'day_name': s.get_day_of_week_display(),
-                'start_time': s.start_time.strftime('%H:%M'),
-                'end_time': s.end_time.strftime('%H:%M'),
-                'duration_minutes': s.duration_minutes,
-            }
-            for s in slots
-        ]
-        return JsonResponse({'success': True, 'slots': data})
-
-
-class TimeSlotCreateView(LoginRequiredMixin, View):
-    def post(self, request):
-        try:
-            data = json.loads(request.body)
-        except (json.JSONDecodeError, Exception):
-            data = request.POST.dict()
-
-        day_of_week = data.get('day_of_week')
-        start_time = data.get('start_time')
-        end_time = data.get('end_time')
-
-        if day_of_week is None or not start_time or not end_time:
-            return JsonResponse({'success': False, 'error': 'Все поля обязательны'})
-
-        try:
-            day_of_week = int(day_of_week)
-        except (ValueError, TypeError):
-            return JsonResponse({'success': False, 'error': 'Неверный день недели'})
-
-        if day_of_week not in range(7):
-            return JsonResponse({'success': False, 'error': 'День недели должен быть от 0 до 6'})
-
-        try:
-            from datetime import time as time_type
-            start_parts = start_time.split(':')
-            end_parts = end_time.split(':')
-            start_t = time_type(int(start_parts[0]), int(start_parts[1]))
-            end_t = time_type(int(end_parts[0]), int(end_parts[1]))
-        except (ValueError, IndexError):
-            return JsonResponse({'success': False, 'error': 'Неверный формат времени'})
-
-        if start_t >= end_t:
-            return JsonResponse({'success': False, 'error': 'Время начала должно быть раньше времени окончания'})
-
-        slot = TimeSlot.objects.create(
+        tasks = Task.objects.filter(
             user=request.user,
-            day_of_week=day_of_week,
-            start_time=start_t,
-            end_time=end_t,
+            scheduled_start__isnull=False,
+            status__in=[Task.STATUS_NEW, Task.STATUS_PLANNED, Task.STATUS_IN_PROGRESS],
         )
 
-        return JsonResponse({
-            'success': True,
-            'slot': {
-                'id': slot.id,
-                'day_of_week': slot.day_of_week,
-                'day_name': slot.get_day_of_week_display(),
-                'start_time': slot.start_time.strftime('%H:%M'),
-                'end_time': slot.end_time.strftime('%H:%M'),
-                'duration_minutes': slot.duration_minutes,
-            }
-        })
+        # Индекс: (date, hour) -> title
+        slot_map = {}
+        for task in tasks:
+            local_start = timezone.localtime(task.scheduled_start)
+            key = (local_start.date(), local_start.hour)
+            slot_map[key] = task.title
 
+        # Регистрируем шрифт с поддержкой кириллицы
+        import os
+        font_path = os.path.join(os.path.dirname(__file__), 'DejaVuSans.ttf')
+        # Fallback — берём из системы Windows
+        if not os.path.exists(font_path):
+            font_path = r'C:\Windows\Fonts\arial.ttf'
+        try:
+            pdfmetrics.registerFont(TTFont('CustomFont', font_path))
+            font_name = 'CustomFont'
+        except Exception:
+            font_name = 'Helvetica'
 
-class TimeSlotDeleteView(LoginRequiredMixin, View):
-    def post(self, request, pk):
-        slot = get_object_or_404(TimeSlot, pk=pk, user=request.user)
-        slot.delete()
-        return JsonResponse({'success': True})
+        buf = io.BytesIO()
+        doc = SimpleDocTemplate(
+            buf,
+            pagesize=landscape(A4),
+            leftMargin=10*mm, rightMargin=10*mm,
+            topMargin=12*mm, bottomMargin=12*mm,
+        )
+
+        styles = getSampleStyleSheet()
+        title_style = ParagraphStyle('title', fontName=font_name, fontSize=14, spaceAfter=4)
+        sub_style   = ParagraphStyle('sub',   fontName=font_name, fontSize=9,  textColor=colors.grey, spaceAfter=8)
+        cell_style  = ParagraphStyle('cell',  fontName=font_name, fontSize=7.5, leading=10)
+        head_style  = ParagraphStyle('head',  fontName=font_name, fontSize=8,  alignment=1)
+
+        first = week_days[0].strftime('%d.%m.%Y')
+        last  = week_days[-1].strftime('%d.%m.%Y')
+
+        story = [
+            Paragraph(f'Расписание на неделю', title_style),
+            Paragraph(f'{first} — {last}', sub_style),
+        ]
+
+        # Заголовок таблицы
+        header_row = [Paragraph('', head_style)]
+        for i, day in enumerate(week_days):
+            label = f"{self.DAY_NAMES[i]}\n{day.strftime('%d.%m')}"
+            header_row.append(Paragraph(label, head_style))
+
+        table_data = [header_row]
+
+        for hour in self.HOURS:
+            row = [Paragraph(f'{hour}:00', cell_style)]
+            for day in week_days:
+                title = slot_map.get((day, hour), '')
+                row.append(Paragraph(title, cell_style))
+            table_data.append(row)
+
+        page_w = landscape(A4)[0] - 20*mm
+        time_col = 12*mm
+        day_col  = (page_w - time_col) / 7
+
+        col_widths = [time_col] + [day_col] * 7
+        row_heights = [10*mm] + [8*mm] * len(self.HOURS)
+
+        table = Table(table_data, colWidths=col_widths, rowHeights=row_heights)
+
+        # Стили таблицы
+        today_cols = [i+1 for i, d in enumerate(week_days) if d == today]
+
+        ts = TableStyle([
+            ('FONTNAME',       (0, 0), (-1, -1), font_name),
+            ('FONTSIZE',       (0, 0), (-1, -1), 8),
+            ('BACKGROUND',     (0, 0), (-1, 0),  colors.HexColor('#b0c4de')),
+            ('TEXTCOLOR',      (0, 0), (-1, 0),  colors.HexColor('#1a1a2e')),
+            ('ALIGN',          (0, 0), (-1, -1), 'CENTER'),
+            ('VALIGN',         (0, 0), (-1, -1), 'MIDDLE'),
+            ('ALIGN',          (1, 1), (-1, -1), 'LEFT'),
+            ('GRID',           (0, 0), (-1, -1), 0.4, colors.HexColor('#cccccc')),
+            ('ROWBACKGROUNDS', (0, 1), (-1, -1), [colors.white, colors.HexColor('#f8f9fa')]),
+            ('BACKGROUND',     (0, 1), (0, -1),  colors.HexColor('#ecf0f1')),
+            ('FONTNAME',       (0, 1), (0, -1),  font_name),
+            ('TEXTCOLOR',      (0, 1), (0, -1),  colors.HexColor('#555555')),
+        ])
+
+        # Подсветка сегодняшнего дня
+        for col in today_cols:
+            ts.add('BACKGROUND', (col, 0), (col, 0),  colors.HexColor('#4a90d9'))
+            ts.add('BACKGROUND', (col, 1), (col, -1), colors.HexColor('#eaf4ff'))
+
+        # Подсветка ячеек с задачами
+        for (date, hour), _ in slot_map.items():
+            if date in week_days:
+                col = week_days.index(date) + 1
+                row = self.HOURS.index(hour) + 1
+                ts.add('BACKGROUND', (col, row), (col, row), colors.HexColor('#d4edda'))
+                ts.add('TEXTCOLOR',  (col, row), (col, row), colors.HexColor('#155724'))
+
+        table.setStyle(ts)
+        story.append(table)
+
+        doc.build(story)
+        buf.seek(0)
+
+        filename = f'schedule_{first}-{last}.pdf'
+        response = HttpResponse(buf, content_type='application/pdf')
+        response['Content-Disposition'] = f'attachment; filename="{filename}"'
+        return response

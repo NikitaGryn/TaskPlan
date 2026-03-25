@@ -1,6 +1,8 @@
+import io
 import json
+from datetime import timedelta
 from django.contrib.auth.mixins import LoginRequiredMixin
-from django.http import JsonResponse
+from django.http import HttpResponse, JsonResponse
 from django.shortcuts import get_object_or_404, render
 from django.template.loader import render_to_string
 from django.utils import timezone
@@ -43,11 +45,33 @@ class TaskCreateView(LoginRequiredMixin, View):
         if form.is_valid():
             task = form.save(commit=False)
             task.user = request.user
+            if task.status == Task.STATUS_DONE and not task.completed_at:
+                task.completed_at = timezone.now()
             task.save()
 
-            if task.status == Task.STATUS_PLANNED and task.estimated_duration:
-                scheduler = TaskScheduler(request.user)
-                scheduler.schedule_task(task)
+            if task.status == Task.STATUS_DONE:
+                correction_factor = None
+                if task.estimated_duration and task.actual_duration:
+                    correction_factor = task.actual_duration / task.estimated_duration
+                ExecutionHistory.objects.update_or_create(
+                    task=task,
+                    defaults={
+                        'user': request.user,
+                        'category': task.category,
+                        'priority': task.priority,
+                        'estimated_duration': task.estimated_duration or None,
+                        'actual_duration': task.actual_duration or None,
+                        'correction_factor': correction_factor,
+                        'completed_at': task.completed_at,
+                    }
+                )
+            else:
+                try:
+                    TaskScheduler(request.user).schedule_task(task)
+                    task.refresh_from_db()
+                except Exception as e:
+                    import logging
+                    logging.getLogger(__name__).error('schedule_task failed: %s', e)
 
             task_html = render_to_string('board/_task_card.html', {'task': task}, request=request)
             return JsonResponse({'success': True, 'task_html': task_html, 'task_id': task.id})
@@ -65,6 +89,9 @@ class TaskUpdateView(LoginRequiredMixin, View):
         form = TaskForm(data, instance=task)
         if form.is_valid():
             task = form.save()
+            if task.estimated_duration:
+                TaskScheduler(request.user).schedule_task(task)
+                task.refresh_from_db()
             task_html = render_to_string('board/_task_card.html', {'task': task}, request=request)
             return JsonResponse({'success': True, 'task_html': task_html})
         return JsonResponse({'success': False, 'errors': form.errors})
@@ -132,6 +159,7 @@ class TaskCompleteView(LoginRequiredMixin, View):
 
         task.status = Task.STATUS_DONE
         task.completed_at = timezone.now()
+        task.is_overdue_risk = False
         if actual_duration:
             try:
                 task.actual_duration = int(actual_duration)
@@ -148,6 +176,7 @@ class TaskCompleteView(LoginRequiredMixin, View):
             defaults={
                 'user': request.user,
                 'category': task.category,
+                'priority': task.priority,
                 'estimated_duration': task.estimated_duration or None,
                 'actual_duration': task.actual_duration or None,
                 'correction_factor': correction_factor,
@@ -157,9 +186,6 @@ class TaskCompleteView(LoginRequiredMixin, View):
 
         if task.goal:
             task.goal.check_achieved()
-
-        scheduler = TaskScheduler(request.user)
-        scheduler.reschedule_all()
 
         return JsonResponse({'success': True})
 
@@ -202,6 +228,7 @@ class TaskPredictTimeView(LoginRequiredMixin, View):
             data = request.POST.dict()
 
         category = data.get('category', '')
+        priority = data.get('priority', 'medium')
         try:
             estimated_duration = int(data.get('estimated_duration', 0))
         except (ValueError, TypeError):
@@ -211,18 +238,31 @@ class TaskPredictTimeView(LoginRequiredMixin, View):
             return JsonResponse({'success': False, 'error': 'Missing category or estimated_duration'})
 
         predictor = DurationPredictor(request.user)
-        predicted_duration, factor, has_enough_data = predictor.predict(category, estimated_duration)
+        meta = predictor.predict_with_meta(category, estimated_duration, priority)
 
-        if has_enough_data:
-            message = f'На основе истории: обычно тратите в {factor:.1f}x от оценки.'
+        model_labels = {
+            'RandomForest': 'случайный лес',
+            'LinearRegression': 'линейная регрессия',
+            'CorrectionFactor': 'поправочный коэффициент',
+        }
+        if meta['has_enough_data']:
+            model_label = model_labels.get(meta['model_name'], meta['model_name'])
+            message = (
+                f"Модель: {model_label} · "
+                f"{meta['n_samples']} выполненных задач · "
+                f"коэффициент {meta['factor']:.2f}×"
+            )
         else:
-            message = 'Недостаточно данных для предсказания (нужно минимум 5 выполненных задач этой категории).'
+            message = f"Недостаточно данных (есть {meta['n_samples']}, нужно минимум 10)."
 
         return JsonResponse({
             'success': True,
-            'predicted_duration': predicted_duration,
-            'factor': round(factor, 2),
-            'has_enough_data': has_enough_data,
+            'predicted_duration': meta['predicted_duration'],
+            'factor': meta['factor'],
+            'has_enough_data': meta['has_enough_data'],
+            'model_name': meta['model_name'],
+            'n_samples': meta['n_samples'],
+            'feature_importances': meta['feature_importances'],
             'message': message,
         })
 
@@ -323,9 +363,9 @@ class TaskDetailView(LoginRequiredMixin, View):
         })
 
 
+
 class TaskRescheduleView(LoginRequiredMixin, View):
     def post(self, request, pk):
-        from datetime import timedelta
         from django.utils.dateparse import parse_datetime
         task = get_object_or_404(Task, pk=pk, user=request.user)
         try:
@@ -341,13 +381,9 @@ class TaskRescheduleView(LoginRequiredMixin, View):
         if not scheduled_start:
             return JsonResponse({'success': False, 'error': 'Неверный формат даты'})
 
-        # Make aware if naive
         if timezone.is_naive(scheduled_start):
             scheduled_start = timezone.make_aware(scheduled_start)
 
-        now = timezone.now()
-        if scheduled_start < now:
-            return JsonResponse({'success': False, 'error': 'Нельзя запланировать на прошедшее время'})
 
         duration = task.estimated_duration or 60
         scheduled_end = scheduled_start + timedelta(minutes=duration)
@@ -363,3 +399,126 @@ class TaskRescheduleView(LoginRequiredMixin, View):
             'scheduled_start': task.scheduled_start.isoformat(),
             'scheduled_end': task.scheduled_end.isoformat(),
         })
+
+
+class TaskExportExcelView(LoginRequiredMixin, View):
+
+    STATUS_LABELS   = {'new': 'Новая', 'planned': 'Запланирована', 'in_progress': 'В работе', 'done': 'Выполнена'}
+    PRIORITY_LABELS = {'high': 'Высокий', 'medium': 'Средний', 'low': 'Низкий'}
+    CATEGORY_LABELS = {'study': 'Учёба', 'work': 'Работа', 'household': 'Быт',
+                       'health': 'Здоровье', 'personal': 'Личное', 'other': 'Другое'}
+
+    def get(self, request):
+        from openpyxl import Workbook
+        from openpyxl.styles import Font, PatternFill, Alignment, Border, Side, GradientFill
+        from openpyxl.utils import get_column_letter
+
+        tasks = list(Task.objects.filter(user=request.user).order_by('status', '-created_at'))
+
+        wb = Workbook()
+        ws = wb.active
+        ws.title = 'Задачи'
+        ws.sheet_view.showGridLines = False
+
+        headers = ['Название', 'Описание', 'Категория', 'Приоритет', 'Статус',
+                   'Дедлайн', 'Оценка (мин)', 'Факт (мин)', 'Запланировано', 'Создана', 'Выполнена']
+        col_widths = [32, 42, 14, 13, 17, 18, 14, 12, 20, 18, 18]
+
+        # Стили
+        header_fill = PatternFill('solid', fgColor='1A3C5E')
+        header_font = Font(name='Calibri', bold=True, color='FFFFFF', size=11)
+        header_align = Alignment(horizontal='center', vertical='center', wrap_text=True)
+
+        thick = Side(style='medium', color='1A3C5E')
+        thin  = Side(style='thin',   color='D0D7E0')
+        header_border = Border(left=thick, right=thick, top=thick, bottom=thick)
+        cell_border   = Border(left=thin,  right=thin,  top=thin,  bottom=thin)
+
+        row_even = PatternFill('solid', fgColor='EEF3FA')
+        row_odd  = PatternFill('solid', fgColor='FFFFFF')
+
+        priority_colors = {'high': 'C0392B', 'medium': 'D4AC0D', 'low': '1E8449'}
+        status_colors   = {
+            'new':         '7F8C8D',
+            'planned':     '2471A3',
+            'in_progress': 'D68910',
+            'done':        '1E8449',
+        }
+
+        # Заголовки
+        for col, (header, width) in enumerate(zip(headers, col_widths), 1):
+            cell = ws.cell(row=1, column=col, value=header)
+            cell.font      = header_font
+            cell.fill      = header_fill
+            cell.alignment = header_align
+            cell.border    = header_border
+            ws.column_dimensions[get_column_letter(col)].width = width
+        ws.row_dimensions[1].height = 26
+
+        def fmt_dt(dt):
+            if not dt:
+                return '—'
+            return timezone.localtime(dt).strftime('%d.%m.%Y %H:%M')
+
+        for row_idx, task in enumerate(tasks, 2):
+            is_even = row_idx % 2 == 0
+            row_fill = row_even if is_even else row_odd
+
+            values = [
+                task.title,
+                task.description or '',
+                self.CATEGORY_LABELS.get(task.category, task.category),
+                self.PRIORITY_LABELS.get(task.priority, task.priority),
+                self.STATUS_LABELS.get(task.status, task.status),
+                fmt_dt(task.deadline),
+                task.estimated_duration or '—',
+                task.actual_duration or '—',
+                fmt_dt(task.scheduled_start),
+                fmt_dt(task.created_at),
+                fmt_dt(task.completed_at),
+            ]
+
+            for col, value in enumerate(values, 1):
+                cell = ws.cell(row=row_idx, column=col, value=value)
+                cell.border    = cell_border
+                cell.alignment = Alignment(vertical='center', wrap_text=(col == 2))
+
+                # Название — жирное
+                if col == 1:
+                    cell.font = Font(name='Calibri', bold=True, size=10)
+                    cell.fill = row_fill
+                # Приоритет — цветной текст
+                elif col == 4:
+                    color = priority_colors.get(task.priority, '2C3E50')
+                    cell.font  = Font(name='Calibri', bold=True, color=color, size=10)
+                    cell.fill  = row_fill
+                    cell.alignment = Alignment(horizontal='center', vertical='center')
+                # Статус — цветной текст
+                elif col == 5:
+                    color = status_colors.get(task.status, '2C3E50')
+                    cell.font  = Font(name='Calibri', bold=True, color=color, size=10)
+                    cell.fill  = row_fill
+                    cell.alignment = Alignment(horizontal='center', vertical='center')
+                # Числа по центру
+                elif col in (7, 8):
+                    cell.font      = Font(name='Calibri', size=10)
+                    cell.fill      = row_fill
+                    cell.alignment = Alignment(horizontal='center', vertical='center')
+                else:
+                    cell.font = Font(name='Calibri', size=10)
+                    cell.fill = row_fill
+
+            ws.row_dimensions[row_idx].height = 20
+
+        ws.freeze_panes = 'A2'
+        ws.auto_filter.ref = f'A1:K{len(tasks) + 1}'
+
+        buf = io.BytesIO()
+        wb.save(buf)
+        buf.seek(0)
+
+        date_str = timezone.localtime(timezone.now()).strftime('%Y-%m-%d')
+        response = HttpResponse(buf, content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
+        response['Content-Disposition'] = f'attachment; filename="tasks_{date_str}.xlsx"'
+        return response
+

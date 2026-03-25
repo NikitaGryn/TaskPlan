@@ -32,19 +32,29 @@
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link {% if '/statistics/' in request.path %}active{% endif %}" href="/statistics/">
+                    <a class="nav-link {% if '/statistics/' in request.path and '/analytics/' not in request.path %}active{% endif %}" href="/statistics/">
                         <i class="bi bi-bar-chart me-1"></i>Статистика
                     </a>
                 </li>
                 <li class="nav-item">
-                    <a class="nav-link {% if '/settings/' in request.path %}active{% endif %}" href="/schedule/settings/">
-                        <i class="bi bi-gear me-1"></i>Настройки
+                    <a class="nav-link {% if '/analytics/' in request.path %}active{% endif %}" href="/statistics/analytics/">
+                        <i class="bi bi-pie-chart-fill me-1"></i>Аналитика
                     </a>
                 </li>
             </ul>
 
             <div class="d-flex align-items-center gap-2">
                 {% if user.is_authenticated %}
+                <!-- Export PDF button -->
+                <a class="btn btn-outline-danger btn-sm" href="/schedule/pdf/" target="_blank">
+                    <i class="bi bi-file-earmark-pdf me-1"></i>PDF
+                </a>
+
+                <!-- Export Excel button -->
+                <a class="btn btn-outline-success btn-sm" href="/tasks/export/">
+                    <i class="bi bi-file-earmark-excel me-1"></i>Excel
+                </a>
+
                 <!-- Goals offcanvas trigger -->
                 <button class="btn btn-outline-info btn-sm" type="button" data-bs-toggle="offcanvas" data-bs-target="#goalsOffcanvas" id="goalsBtn">
                     <i class="bi bi-trophy me-1"></i>Мои цели
@@ -179,9 +189,10 @@
     {% block content %}{% endblock %}
 </main>
 
-<footer class="footer mt-auto py-2 bg-dark border-top border-secondary">
-    <div class="container-fluid text-center text-muted small">
-        TaskPlanner &copy; 2024 — Интеллектуальный планировщик задач
+
+<footer class="mt-auto py-2 bg-dark border-top border-secondary">
+    <div class="container-fluid text-center">
+        <span class="text-primary fw-bold"><i class="bi bi-kanban-fill me-1"></i>TaskPlanner</span>
     </div>
 </footer>
 

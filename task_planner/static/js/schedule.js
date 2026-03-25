@@ -26,6 +26,9 @@ document.addEventListener('DOMContentLoaded', () => {
         currentWeekOffset++;
         fetchWeek();
     });
+
+    // Авто-обновление каждые 30 секунд
+    setInterval(fetchWeek, 30000);
 });
 
 async function fetchWeek() {
@@ -64,7 +67,7 @@ function renderAll() {
     const days = getWeekDays();
     updateWeekLabel(days);
     renderGrid(days);
-    renderUnscheduled();
+    renderTaskSidebar();
 }
 
 function updateWeekLabel(days) {
@@ -101,20 +104,20 @@ function renderGrid(days) {
     html += '</tr></thead><tbody>';
 
     hours.forEach(hour => {
-        html += '<tr style="height:52px">';
-        html += `<td class="text-center text-muted small align-middle p-0" style="font-size:0.8em">${hour}:00</td>`;
+        html += '<tr style="height:70px">';
+        html += `<td class="text-center text-muted align-middle p-0" style="font-size:0.75em;width:48px">${hour}:00</td>`;
 
         days.forEach(day => {
             const cellDt = new Date(day);
             cellDt.setHours(hour, 0, 0, 0);
             const isPast = cellDt < now;
             const isToday = day.toDateString() === todayStr;
-            const dateStr = day.toISOString().slice(0, 10);
+            const dateStr = localDateStr(day);
 
             const cellTasks = scheduleTasksData.filter(t => {
                 if (!t.scheduled_start) return false;
                 const ts = new Date(t.scheduled_start);
-                return ts.toISOString().slice(0, 10) === dateStr && ts.getHours() === hour;
+                return localDateStr(ts) === dateStr && ts.getHours() === hour;
             });
 
             let cellClass = 'p-1 position-relative align-top';
@@ -122,24 +125,33 @@ function renderGrid(days) {
             else if (isToday) cellClass += ' bg-primary bg-opacity-10';
 
             const dropAttrs = isPast ? '' :
-                `ondragover="event.preventDefault();this.classList.add('border-primary')"
-                 ondragleave="this.classList.remove('border-primary')"
-                 ondrop="dropTask(event,'${dateStr}',${hour});this.classList.remove('border-primary')"`;
+                `ondragover="event.preventDefault();this.classList.add('drop-hover')"
+                 ondragleave="this.classList.remove('drop-hover')"
+                 ondrop="dropTask(event,'${dateStr}',${hour});this.classList.remove('drop-hover')"`;
 
             html += `<td class="${cellClass}" ${dropAttrs} data-date="${dateStr}" data-hour="${hour}">`;
 
             if (isPast) {
-                html += `<div style="position:absolute;inset:0;background:rgba(0,0,0,0.3);pointer-events:none;"></div>`;
+                html += `<div style="position:absolute;inset:0;background:rgba(0,0,0,0.25);pointer-events:none;"></div>`;
             }
 
             cellTasks.forEach(task => {
-                const shortTitle = task.title.length > 22 ? task.title.substring(0, 22) + '…' : task.title;
-                html += `<div class="badge bg-${task.priority_color} w-100 mb-1 text-start"
-                              draggable="true"
-                              ondragstart="dragStart(event,${task.id})"
-                              style="font-size:0.7em;white-space:normal;cursor:grab;line-height:1.2"
+                const c = pclr(task.priority_color);
+                const catIcon = CATEGORY_ICONS[task.category] || 'three-dots';
+                const catName = CATEGORY_LABELS[task.category] || '';
+                const durText = task.estimated_duration ? `${task.estimated_duration}м` : '';
+                const deadlineText = task.deadline
+                    ? new Date(task.deadline).toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})
+                    : '';
+                html += `<div class="gcell-task" draggable="true" ondragstart="dragStart(event,${task.id})"
+                              style="border-left:3px solid ${c.border};"
                               title="${escapeAttr(task.title)}">
-                    ${escapeHtml(shortTitle)}
+                    <div class="gcell-title">${escapeHtml(task.title)}</div>
+                    <div class="gcell-meta">
+                        ${catName ? `<span class="gcell-badge"><i class="bi bi-${catIcon} me-1"></i>${escapeHtml(catName)}</span>` : ''}
+                        ${durText ? `<span class="gcell-badge"><i class="bi bi-hourglass-split me-1"></i>${durText}</span>` : ''}
+                        ${deadlineText ? `<span class="gcell-badge text-warning"><i class="bi bi-alarm me-1"></i>${deadlineText}</span>` : ''}
+                    </div>
                 </div>`;
             });
 
@@ -153,25 +165,63 @@ function renderGrid(days) {
     grid.innerHTML = html;
 }
 
-function renderUnscheduled() {
-    const container = document.getElementById('unscheduledList');
+const PRIORITY_LABELS = { high: 'Высокий', medium: 'Средний', low: 'Низкий' };
+const CATEGORY_LABELS = { study: 'Учёба', work: 'Работа', household: 'Быт', health: 'Здоровье', personal: 'Личное', other: 'Другое' };
+const CATEGORY_ICONS  = { study: 'book', work: 'briefcase', household: 'house', health: 'heart-pulse', personal: 'person', other: 'three-dots' };
+
+const PCOLOR = {
+    danger:    { bg: 'rgba(220,53,69,0.18)',   border: '#dc3545', pill: '#ff6b7a', text: '#ffb3ba' },
+    warning:   { bg: 'rgba(255,193,7,0.13)',   border: '#ffc107', pill: '#ffd740', text: '#ffe082' },
+    success:   { bg: 'rgba(25,135,84,0.16)',   border: '#198754', pill: '#20c997', text: '#5eead4' },
+    secondary: { bg: 'rgba(108,117,125,0.15)', border: '#6c757d', pill: '#adb5bd', text: '#ced4da' },
+};
+
+function pclr(priorityColor) {
+    return PCOLOR[priorityColor] || PCOLOR.secondary;
+}
+
+function renderTaskSidebar() {
+    const container = document.getElementById('taskSidebarList');
     if (!container) return;
 
-    const unscheduled = scheduleTasksData.filter(t => !t.scheduled_start);
-
-    if (unscheduled.length === 0) {
-        container.innerHTML = '<div class="text-muted small text-center py-2"><i class="bi bi-check-circle me-1"></i>Все распределены</div>';
+    const tasks = scheduleTasksData;
+    if (tasks.length === 0) {
+        container.innerHTML = '<div class="text-muted small text-center py-3"><i class="bi bi-check-circle me-1"></i>Нет задач</div>';
         return;
     }
 
-    container.innerHTML = unscheduled.map(t => {
-        const shortTitle = t.title.length > 28 ? t.title.substring(0, 28) + '…' : t.title;
-        return `<div class="badge bg-${t.priority_color} w-100 mb-1 p-2 text-start"
-                     draggable="true"
-                     ondragstart="dragStart(event,${t.id})"
-                     style="font-size:0.75em;white-space:normal;cursor:grab;line-height:1.3"
+    container.innerHTML = tasks.map(t => {
+        const c = pclr(t.priority_color);
+        const isScheduled = !!t.scheduled_start;
+        const catIcon = CATEGORY_ICONS[t.category] || 'three-dots';
+        const catName = CATEGORY_LABELS[t.category] || t.category || '';
+        const priorityLabel = PRIORITY_LABELS[t.priority] || '';
+
+        const timeRow = isScheduled
+            ? `<div class="scard-time scheduled"><i class="bi bi-calendar-check-fill"></i>${new Date(t.scheduled_start).toLocaleString('ru-RU',{day:'numeric',month:'short',hour:'2-digit',minute:'2-digit'})}</div>`
+            : `<div class="scard-time unscheduled"><i class="bi bi-clock-dotted"></i>Не запланировано</div>`;
+
+        const durChip = t.estimated_duration
+            ? `<span class="scard-chip"><i class="bi bi-hourglass-split"></i>${t.estimated_duration}м</span>`
+            : '';
+        const catChip = catName
+            ? `<span class="scard-chip"><i class="bi bi-${catIcon}"></i>${escapeHtml(catName)}</span>`
+            : '';
+        const deadlineRow = t.deadline
+            ? `<div class="scard-time" style="color:#ffc107"><i class="bi bi-alarm"></i>${new Date(t.deadline).toLocaleString('ru-RU', {day:'numeric', month:'short', hour:'2-digit', minute:'2-digit'})}</div>`
+            : '';
+
+        return `<div class="scard mb-2" draggable="true" ondragstart="dragStart(event,${t.id})"
+                     style="border-left:3px solid ${c.border};background:${c.bg};${isScheduled ? 'opacity:0.65' : ''}"
                      title="${escapeAttr(t.title)}">
-            ${escapeHtml(shortTitle)}
+            <div class="scard-header">
+                <span class="scard-priority-dot" style="background:${c.pill}"></span>
+                <span class="scard-priority-label" style="color:${c.pill}">${escapeHtml(priorityLabel)}</span>
+            </div>
+            <div class="scard-title">${escapeHtml(t.title)}</div>
+            <div class="scard-chips">${catChip}${durChip}</div>
+            ${timeRow}
+            ${deadlineRow}
         </div>`;
     }).join('');
 }
@@ -188,7 +238,9 @@ async function dropTask(event, dateStr, hour) {
     draggingTaskId = null;
     if (!taskId) return;
 
-    const scheduledStart = `${dateStr}T${String(hour).padStart(2, '0')}:00:00`;
+    // Строим дату в локальном времени и конвертируем в UTC ISO для сервера
+    const localDt = new Date(`${dateStr}T${String(hour).padStart(2, '0')}:00:00`);
+    const scheduledStart = localDt.toISOString();
 
     const result = await apiPost(`/api/tasks/${taskId}/reschedule/`, {
         scheduled_start: scheduledStart,
@@ -200,8 +252,7 @@ async function dropTask(event, dateStr, hour) {
             task.scheduled_start = result.scheduled_start || scheduledStart;
             task.scheduled_end = result.scheduled_end || null;
         }
-        renderGrid(getWeekDays());
-        renderUnscheduled();
+        renderAll();
     } else {
         showScheduleAlert(result.error || 'Не удалось перепланировать', 'danger');
     }
@@ -240,4 +291,23 @@ function getCsrfToken() {
         if (k === name) return decodeURIComponent(v);
     }
     return '';
+}
+
+function localDateStr(date) {
+    const y = date.getFullYear();
+    const m = String(date.getMonth() + 1).padStart(2, '0');
+    const d = String(date.getDate()).padStart(2, '0');
+    return `${y}-${m}-${d}`;
+}
+
+async function apiPost(url, data) {
+    const resp = await fetch(url, {
+        method: 'POST',
+        headers: {
+            'Content-Type': 'application/json',
+            'X-CSRFToken': getCsrfToken(),
+        },
+        body: JSON.stringify(data),
+    });
+    return resp.json();
 }
